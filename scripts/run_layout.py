@@ -1,0 +1,97 @@
+"""Simulate one layout in openEMS and save S11/S21, a plot and run statistics.
+
+Usage: python scripts/run_layout.py layouts/m1_example.json --out runs/m1_example [--threads N]
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import resource
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from msyn import layout as L                      # noqa: E402
+from msyn import openems_model as M               # noqa: E402
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("layout")
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--threads", type=int, default=0, help="0 = all")
+    ap.add_argument("--engine", default=None)
+    ap.add_argument("--end-criteria", type=float, default=None)
+    args = ap.parse_args()
+
+    out = Path(args.out).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    sim_path = out / "sim"
+
+    cfg = M.SimConfig()
+    if args.end_criteria:
+        cfg.end_criteria = args.end_criteria
+    mask = L.rasterize(L.load_layout(args.layout))
+    desc = L.descriptors(mask, cfg.feed_halfwidth_px)
+
+    t0 = time.perf_counter()
+    fdtd, csx, ports, info = M.build(mask, str(sim_path), cfg)
+    kw = {"verbose": 1, "dump_statistics": True}
+    if args.threads:
+        kw.update(numThreads=args.threads, engine="multithreaded")
+    if args.engine:
+        kw["engine"] = args.engine
+    t1 = time.perf_counter()
+    fdtd.Run(str(sim_path), cleanup=True, **kw)
+    t2 = time.perf_counter()
+    f, s11, s21, z_line = M.s_params(ports, str(sim_path), cfg, info["port_len_mm"])
+    t3 = time.perf_counter()
+
+    stats = {}
+    stats_file = sim_path / "openEMS_stats.txt"
+    if stats_file.exists():
+        stats["openems_stats"] = stats_file.read_text()
+    band = (f >= cfg.f_start - 1) & (f <= cfg.f_stop + 1)
+    pwr = np.abs(s11) ** 2 + np.abs(s21) ** 2
+    result = {
+        "layout": args.layout,
+        "descriptors": desc,
+        **info,
+        "threads": args.threads or "all",
+        "engine": args.engine or ("multithreaded" if args.threads else "fastest"),
+        "end_criteria": cfg.end_criteria,
+        "t_build_s": t1 - t0,
+        "t_solve_s": t2 - t1,
+        "t_post_s": t3 - t2,
+        "peak_rss_mb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024,
+        "z_line_ohm_2_4GHz": [float(np.real(z_line[band]).min()), float(np.real(z_line[band]).max())],
+        "max_power_sum_2_4GHz": float(pwr[band].max()),
+        **stats,
+    }
+    np.savez(out / "sparams.npz", f=f, s11=s11, s21=s21, z_line=z_line, mask=mask)
+    (out / "result.json").write_text(json.dumps(result, indent=2))
+
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    fig, ax = plt.subplots(1, 2, figsize=(11, 4.2))
+    ax[0].imshow(mask, origin="lower", cmap="Greys", extent=[-15, 15, -15, 15])
+    ax[0].set_title("Metal (black) on the 0.25 mm grid")
+    ax[0].set_xlabel("x (mm)"); ax[0].set_ylabel("y (mm)")
+    ax[1].plot(f / 1e9, 20 * np.log10(np.abs(s11)), label="|S11|")
+    ax[1].plot(f / 1e9, 20 * np.log10(np.abs(s21)), label="|S21|")
+    ax[1].axvspan(cfg.f_start / 1e9, cfg.f_stop / 1e9, color="0.92", zorder=0)
+    ax[1].set_xlabel("Frequency (GHz)"); ax[1].set_ylabel("dB"); ax[1].grid(alpha=0.3)
+    ax[1].legend(); ax[1].set_title("S-parameters, planes at the design-area edges")
+    fig.tight_layout()
+    fig.savefig(out / "sparams.png", dpi=120)
+
+    print(json.dumps({k: v for k, v in result.items() if k != "openems_stats"}, indent=2))
+
+
+if __name__ == "__main__":
+    main()

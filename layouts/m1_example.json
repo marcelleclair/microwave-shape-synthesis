@@ -1,0 +1,11 @@
+{
+  "name": "m1_example",
+  "comment": "Hand-picked 5-cut layout for the first openEMS run. Units mm, origin at the design-area centre.",
+  "cuts": [
+    {"cx": -6.0, "cy":  7.0, "w":  8.0, "h": 10.0},
+    {"cx":  5.0, "cy": -8.0, "w": 12.0, "h":  6.0},
+    {"cx":  0.0, "cy":  0.0, "w":  2.0, "h": 18.0},
+    {"cx":  9.0, "cy":  9.0, "w":  6.0, "h":  6.0},
+    {"cx": -10.0, "cy": -9.0, "w":  5.0, "h":  4.0}
+  ]
+}

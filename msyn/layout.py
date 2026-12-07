@@ -1,0 +1,105 @@
+"""Subtractive-rectangle layouts on the fixed design grid.
+
+Coordinates are millimetres with the origin at the centre of the design area.
+x runs from port 1 (left, x = -15) to port 2 (right, x = +15).
+The mask is indexed mask[iy, ix]; pixel (iy, ix) covers
+x in [X0 + ix*PITCH, X0 + (ix+1)*PITCH] and likewise for y.
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+SIZE = 30.0          # design area edge length, mm
+PITCH = 0.25         # geometry grid, mm
+N = int(round(SIZE / PITCH))   # 120 pixels per side
+X0 = -SIZE / 2       # left / bottom edge of the design area
+
+
+@dataclass(frozen=True)
+class Cut:
+    """An axis-aligned rectangle of removed metal: centre (cx, cy), size (w, h), mm."""
+    cx: float
+    cy: float
+    w: float
+    h: float
+
+    def pixel_bounds(self) -> tuple[int, int, int, int]:
+        """(ix0, ix1, iy0, iy1), half-open, snapped to the grid and clipped."""
+        def snap(v: float) -> int:
+            return int(np.clip(round((v - X0) / PITCH), 0, N))
+        return (snap(self.cx - self.w / 2), snap(self.cx + self.w / 2),
+                snap(self.cy - self.h / 2), snap(self.cy + self.h / 2))
+
+
+def rasterize(cuts: list[Cut]) -> np.ndarray:
+    """Binary metal mask, shape (N, N), 1 = metal."""
+    mask = np.ones((N, N), dtype=np.uint8)
+    for c in cuts:
+        ix0, ix1, iy0, iy1 = c.pixel_bounds()
+        mask[iy0:iy1, ix0:ix1] = 0
+    return mask
+
+
+def mask_to_rects(mask: np.ndarray) -> list[tuple[int, int, int, int]]:
+    """Cover the metal pixels with few rectangles (ix0, ix1, iy0, iy1), half-open.
+
+    Runs of metal are found per row; a run identical to one in the row below
+    extends that rectangle instead of starting a new one.
+    """
+    rects = []
+    active: dict[tuple[int, int], int] = {}   # (ix0, ix1) -> first row
+    for iy in range(mask.shape[0] + 1):
+        runs = set()
+        if iy < mask.shape[0]:
+            row = np.concatenate(([0], mask[iy].astype(np.int8), [0]))
+            d = np.diff(row)
+            runs = set(zip(np.flatnonzero(d == 1), np.flatnonzero(d == -1)))
+        for run in list(active):
+            if run not in runs:
+                rects.append((int(run[0]), int(run[1]), active.pop(run), iy))
+        for run in runs:
+            active.setdefault(run, iy)
+    return rects
+
+
+def label_islands(mask: np.ndarray) -> tuple[np.ndarray, int]:
+    """Label 4-connected metal regions; returns (labels, count), 0 = no metal."""
+    labels = np.zeros(mask.shape, dtype=np.int32)
+    n = 0
+    for start in zip(*np.nonzero(mask)):
+        if labels[start]:
+            continue
+        n += 1
+        labels[start] = n
+        stack = [start]
+        while stack:
+            y, x = stack.pop()
+            for yy, xx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
+                if (0 <= yy < mask.shape[0] and 0 <= xx < mask.shape[1]
+                        and mask[yy, xx] and not labels[yy, xx]):
+                    labels[yy, xx] = n
+                    stack.append((yy, xx))
+    return labels, n
+
+
+def descriptors(mask: np.ndarray, port_halfwidth_px: int = 2) -> dict:
+    """Metal fraction, port-to-port connectivity and island count (4-connectivity)."""
+    labels, n_islands = label_islands(mask)
+    mid = N // 2
+    rows = slice(mid - port_halfwidth_px, mid + port_halfwidth_px)
+    left = set(labels[rows, 0].ravel()) - {0}
+    right = set(labels[rows, -1].ravel()) - {0}
+    return {
+        "metal_fraction": float(mask.mean()),
+        "port_connected": bool(left & right),
+        "n_islands": int(n_islands),
+    }
+
+
+def load_layout(path: str | Path) -> list[Cut]:
+    data = json.loads(Path(path).read_text())
+    return [Cut(**c) for c in data["cuts"]]
