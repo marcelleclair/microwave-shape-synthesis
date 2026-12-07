@@ -29,6 +29,7 @@ class SimConfig:
     f0: float = 3e9                 # Gaussian pulse centre
     fc: float = 3e9                 # Gaussian pulse half bandwidth (0 to 6 GHz)
     feed_halfwidth_px: int = 2      # feed width = 4 cells = 1.00 mm on the grid
+    feed_edge: float | None = 0.47  # grid lines at +-0.5 mm move here: 50.0 ohm feed (M1 test)
     feed_len: float = 8.0           # feed length outside the PML, mm
     feed_pml_res: float = 0.5       # x cell size along the feeds, mm
     margin_y: float = 10.0          # air/substrate margin beside the design area, mm
@@ -58,6 +59,9 @@ def hammerstad_width(z0: float, eps_r: float, h: float) -> float:
 def build_mesh(cfg: SimConfig):
     from CSXCAD.SmoothMeshLines import SmoothMeshLines
     design = L.X0 + L.PITCH * np.arange(L.N + 1)          # every possible cut edge
+    hw = cfg.feed_halfwidth_px * L.PITCH
+    if cfg.feed_edge is not None:                          # tune the feed impedance
+        design = np.where(np.isclose(np.abs(design), hw), np.sign(design) * cfg.feed_edge, design)
 
     # x: design grid, then feeds; the last pml_cells cells of each feed sit in the PML
     x_end = -L.X0 + cfg.feed_len + cfg.pml_cells * cfg.feed_pml_res
@@ -108,7 +112,7 @@ def build(mask: np.ndarray, sim_path: str, cfg: SimConfig | None = None):
         pec.AddBox([L.X0 + ix0 * L.PITCH, L.X0 + iy0 * L.PITCH, cfg.h_sub],
                    [L.X0 + ix1 * L.PITCH, L.X0 + iy1 * L.PITCH, cfg.h_sub], priority=10)
 
-    hw = cfg.feed_halfwidth_px * L.PITCH
+    hw = cfg.feed_edge if cfg.feed_edge is not None else cfg.feed_halfwidth_px * L.PITCH
     port_len = x[-1] + L.X0                       # boundary to design edge
     exc_shift = cfg.pml_cells * cfg.feed_pml_res + 1.0
     meas_shift = port_len - 3.0                   # probes 3 mm before the design edge

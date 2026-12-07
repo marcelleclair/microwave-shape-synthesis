@@ -26,6 +26,8 @@ def main():
     ap.add_argument("--threads", type=int, default=0, help="0 = all")
     ap.add_argument("--engine", default=None)
     ap.add_argument("--end-criteria", type=float, default=None)
+    ap.add_argument("--feed-edge", type=float, default=None,
+                    help="move the grid lines at y = +-0.5 mm to +-this value")
     args = ap.parse_args()
 
     out = Path(args.out).resolve()
@@ -35,7 +37,13 @@ def main():
     cfg = M.SimConfig()
     if args.end_criteria:
         cfg.end_criteria = args.end_criteria
-    mask = L.rasterize(L.load_layout(args.layout))
+    if args.feed_edge is not None:
+        cfg.feed_edge = args.feed_edge
+    if args.layout == "through":                   # bare 50-ohm line across the area
+        mask = np.zeros((L.N, L.N), dtype=np.uint8)
+        mask[L.N // 2 - cfg.feed_halfwidth_px:L.N // 2 + cfg.feed_halfwidth_px] = 1
+    else:
+        mask = L.rasterize(L.load_layout(args.layout))
     desc = L.descriptors(mask, cfg.feed_halfwidth_px)
 
     t0 = time.perf_counter()
@@ -62,6 +70,7 @@ def main():
         "descriptors": desc,
         **info,
         "threads": args.threads or "all",
+        "feed_edge": cfg.feed_edge,
         "engine": args.engine or ("multithreaded" if args.threads else "fastest"),
         "end_criteria": cfg.end_criteria,
         "t_build_s": t1 - t0,
