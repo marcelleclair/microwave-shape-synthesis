@@ -6,8 +6,8 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import resource
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -26,6 +26,9 @@ def main():
     ap.add_argument("--threads", type=int, default=0, help="0 = all")
     ap.add_argument("--engine", default=None)
     ap.add_argument("--end-criteria", type=float, default=None)
+    ap.add_argument("--openems-bin", default=None,
+                    help="run this openEMS executable on the written XML instead of the "
+                         "Python bindings (e.g. a build with GPU backends)")
     ap.add_argument("--feed-edge", type=float, default=None,
                     help="move the grid lines at y = +-0.5 mm to +-this value")
     args = ap.parse_args()
@@ -54,7 +57,19 @@ def main():
     if args.engine:
         kw["engine"] = args.engine
     t1 = time.perf_counter()
-    fdtd.Run(str(sim_path), cleanup=True, **kw)
+    if args.openems_bin:
+        sim_path.mkdir(parents=True, exist_ok=True)
+        for old in sim_path.iterdir():
+            old.unlink() if old.is_file() else None
+        fdtd.Write2XML(str(sim_path / "model.xml"))
+        cmd = [args.openems_bin, "model.xml", "--verbose=1", "--dump-statistics"]
+        if args.engine:
+            cmd.append(f"--engine={args.engine}")
+        if args.threads:
+            cmd += ["--engine=multithreaded", f"--numThreads={args.threads}"]
+        subprocess.run(cmd, cwd=sim_path, check=True)
+    else:
+        fdtd.Run(str(sim_path), cleanup=True, **kw)
     t2 = time.perf_counter()
     f, s11, s21, z_line = M.s_params(ports, str(sim_path), cfg, info["port_len_mm"])
     t3 = time.perf_counter()
@@ -76,7 +91,9 @@ def main():
         "t_build_s": t1 - t0,
         "t_solve_s": t2 - t1,
         "t_post_s": t3 - t2,
-        "peak_rss_mb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024,
+        "peak_rss_mb": max(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
+                           resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss) / 1024,
+        "openems_bin": args.openems_bin,
         "z_line_ohm_2_4GHz": [float(np.real(z_line[band]).min()), float(np.real(z_line[band]).max())],
         "max_power_sum_2_4GHz": float(pwr[band].max()),
         **stats,
