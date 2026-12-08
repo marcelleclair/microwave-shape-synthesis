@@ -1,0 +1,62 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project
+
+Generates an openEMS dataset of S-parameters (S11, S21, 2 to 4 GHz) for "subtractive-rectangle" layouts: a 30 × 30 mm metal area on RO4835 (εr 3.739, h 0.508 mm) with rectangles cut out, fed by 50 Ω microstrip ports at the middle of the left and right edges. The dataset trains a PyTorch surrogate (not written yet). The plan, M1 measurements and decisions live in a Claude Doc: https://claude.ai/artifact/YYZr3q4T3NjGDzFd4uK63f
+
+Ask the user before pushing or opening a pull request.
+
+## Environments
+
+- openEMS + Python bindings: `~/opt/openEMS/venv/bin/python` (CPU-only openEMS build in `~/opt/openEMS`). No scipy in this venv.
+- GPU openEMS (HIP backend, RX 9060 XT): `~/opt/openEMS-hip/bin/openEMS`. Built separately; see `docs/build-openems-hip.md`. The venv's bindings still link the CPU library, so GPU runs go through `--openems-bin` (below).
+- PyTorch (ROCm): `~/pytorch/.venv`.
+
+There are no tests or linters. Scripts insert the repo root into `sys.path`, so run them from anywhere with the openEMS venv's python.
+
+## Commands
+
+```
+PY=~/opt/openEMS/venv/bin/python
+GPU="--engine gpu --exact-endcriteria --openems-bin $HOME/opt/openEMS-hip/bin/openEMS"
+
+# one layout (production settings: GPU, -50 dB stop, substrate loss is the default)
+$PY scripts/run_layout.py layouts/m1_example.json --out runs/x $GPU --end-criteria 1e-5
+
+# bare 50-ohm through line (feed checks)
+$PY scripts/run_layout.py through --out runs/through $GPU
+
+# CPU instead of GPU: drop $GPU (Python bindings, in-process); --threads N forces N threads
+# lossless model: --tan-delta 0 ; finer mesh for convergence checks: --pitch 0.125 --feed-edge 0.5
+
+# generate a sampled set of random layouts
+$PY scripts/generate_layouts.py --n 50 --seed 1 --frac-min 0.4 --out layouts/some_set
+
+# simulate a set and measure ring-down (truncation sensitivity), writes summary.csv
+$PY scripts/ringdown_study.py layouts/some_set --out runs/some_study \
+    --openems-bin ~/opt/openEMS-hip/bin/openEMS --end-criteria 1e-5
+```
+
+`run_layout.py` writes `sparams.npz` (f, s11, s21, z_line, mask), `result.json` (timings, mesh, descriptors, settings) and `sparams.png` into `--out`; the openEMS working files go to `--out/sim`. `runs/` is git-ignored.
+
+## Architecture
+
+- `msyn/layout.py`: the fixed design grid (120 × 120 pixels of 0.25 mm, origin at the area centre, x from port 1 to port 2) and the `Cut` type (cx, cy, w, h in mm). `rasterize` turns cuts into a binary metal mask `mask[iy, ix]`, the source of truth for geometry. `mask_to_rects` merges metal runs into few rectangles for openEMS. `descriptors` gives metal fraction, port-to-port connectivity and island count. Layout JSON files are `{"cuts": [{cx, cy, w, h}, ...], ...}`.
+- `msyn/generator.py`: random layouts as specified in the plan (1 to 12 cuts weighted toward 3 to 8, log-uniform sides 0.5 to 20 mm), accepted into metal-fraction and connectivity quotas, with duplicates and mirror images removed via `mask_key`. The base generator almost never goes below 40% metal, which is why `--frac-min 0.4` is used.
+- `msyn/openems_model.py`: `SimConfig` holds every physical and numerical setting. `build(mask, ...)` makes the openEMS model and returns `(fdtd, csx, ports, info)`; `s_params` post-processes. Key points:
+  - Mesh: uniform 0.25 mm in the design area by default, so every possible cut edge is a mesh line (`mesh="adaptive"` exists but was rejected in M1: it shifts resonances by about 1%). `pitch` refines the uniform mesh and must divide 0.25 mm.
+  - Feed impedance is set by moving the mesh lines at y = ±0.5 mm to `feed_edge` (default ±0.47 mm, giving 50.0 Ω on the 0.25 mm mesh). The right value depends on the pitch: use `--feed-edge 0.5` with `--pitch 0.125`.
+  - Ground is the PEC boundary at z = 0; PML on the other five sides. Feeds run 8 mm plus the PML from each x boundary; `s_params` de-embeds the reference planes to the design-area edges (x = ±15 mm) and normalises to 50 Ω.
+  - Substrate loss: `tan_delta` 0.0037 is applied as a constant conductivity exact at 3 GHz. Conductors are lossless PEC.
+- `scripts/run_layout.py`: CLI around the model. With `--openems-bin` it writes `sim/model.xml` and runs that executable on it (this is how the GPU build is used), then post-processes with the bindings.
+- `scripts/ringdown_study.py`: runs a layout set via `run_layout.py` and recomputes S from port signals cut to 75% of the run (never before twice the excitation pulse) as a convergence check.
+
+## Gotchas
+
+- Keep the `fdtd` and `csx` objects returned by `build` alive while using the ports; if they are garbage-collected, `CalcPort` fails with "wrapped C++ object ... has been deleted".
+- Always use `--exact-endcriteria` for dataset runs. Without it openEMS checks the stop on a wall-clock schedule, so identical runs stop at different timesteps and give different S.
+- The lossless model rings for a very long time (energy swings by 5 to 10 dB, so energy stops fire on dips). With the substrate loss, a -50 dB stop is within 0.020 of a -60 dB run on all 50 study layouts; -40 dB is not enough.
+- Run one simulation at a time: parallel CPU runs halve throughput, and the GPU engine is about 7.5 times faster than 6 CPU threads with identical results.
+- Voltage and current probe files are sampled half a timestep apart; when truncating them, cut all files to the same sample count, not the same time.
