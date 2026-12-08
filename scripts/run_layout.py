@@ -33,6 +33,8 @@ def main():
                     help="check the energy stop every Nyquist interval for the whole run, "
                          "so repeated runs stop at the same timestep")
     ap.add_argument("--mesh", choices=["uniform", "adaptive"], default="uniform")
+    ap.add_argument("--pitch", type=float, default=None,
+                    help="uniform mesh spacing in mm (default 0.25, the layout grid)")
     ap.add_argument("--max-timesteps", type=int, default=None)
     ap.add_argument("--feed-edge", type=float, default=None,
                     help="move the grid lines at y = +-0.5 mm to +-this value")
@@ -48,6 +50,8 @@ def main():
     if args.feed_edge is not None:
         cfg.feed_edge = args.feed_edge
     cfg.mesh = args.mesh
+    if args.pitch:
+        cfg.pitch = args.pitch
     if args.max_timesteps:
         cfg.max_timesteps = args.max_timesteps
     if args.layout == "through":                   # bare 50-ohm line across the area

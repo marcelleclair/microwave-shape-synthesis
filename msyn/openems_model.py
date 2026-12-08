@@ -42,6 +42,7 @@ class SimConfig:
     max_timesteps: int = 400_000
     mesh: str = "uniform"           # "uniform": every 0.25 mm grid line; "adaptive": cut edges only
     adaptive_max_res: float = 0.75  # largest cell inside the design area for the adaptive mesh
+    pitch: float = L.PITCH          # uniform mesh spacing; a divisor of the 0.25 mm layout grid
     ratio: float = 1.4              # mesh grading ratio
     post_freq: np.ndarray = field(
         default_factory=lambda: np.linspace(1.5e9, 4.5e9, 301))
@@ -62,8 +63,11 @@ def _design_lines(cfg: SimConfig, mask: np.ndarray | None, axis: int) -> np.ndar
     """Mesh lines inside the design area along x (axis 0) or y (axis 1)."""
     from CSXCAD.SmoothMeshLines import SmoothMeshLines
     hw = cfg.feed_halfwidth_px * L.PITCH
-    if cfg.mesh == "uniform":
-        idx = np.arange(L.N + 1)                           # every possible cut edge
+    if cfg.mesh == "uniform":                              # every possible cut edge, or finer
+        sub = int(round(L.PITCH / cfg.pitch))
+        if not np.isclose(sub * cfg.pitch, L.PITCH):
+            raise ValueError("pitch must divide the 0.25 mm layout grid")
+        idx = np.arange(L.N * sub + 1) / sub
     elif cfg.mesh == "adaptive":
         if mask is None:
             raise ValueError("the adaptive mesh needs the mask")
@@ -153,6 +157,7 @@ def build(mask: np.ndarray, sim_path: str, cfg: SimConfig | None = None):
     info = {
         "n_cells": int((len(x) - 1) * (len(y) - 1) * (len(z) - 1)),
         "mesh": cfg.mesh,
+        "pitch_mm": cfg.pitch if cfg.mesh == "uniform" else None,
         "mesh_lines": [len(x), len(y), len(z)],
         "min_cell_mm": [float(np.diff(v).min()) for v in (x, y, z)],
         "n_metal_boxes": len(rects),
