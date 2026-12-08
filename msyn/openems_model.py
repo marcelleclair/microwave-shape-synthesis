@@ -40,6 +40,8 @@ class SimConfig:
     pml_cells: int = 8
     end_criteria: float = 1e-4      # -40 dB energy decay
     max_timesteps: int = 400_000
+    mesh: str = "uniform"           # "uniform": every 0.25 mm grid line; "adaptive": cut edges only
+    adaptive_max_res: float = 0.75  # largest cell inside the design area for the adaptive mesh
     ratio: float = 1.4              # mesh grading ratio
     post_freq: np.ndarray = field(
         default_factory=lambda: np.linspace(1.5e9, 4.5e9, 301))
@@ -56,21 +58,47 @@ def hammerstad_width(z0: float, eps_r: float, h: float) -> float:
     return wh * h
 
 
-def build_mesh(cfg: SimConfig):
+def _design_lines(cfg: SimConfig, mask: np.ndarray | None, axis: int) -> np.ndarray:
+    """Mesh lines inside the design area along x (axis 0) or y (axis 1)."""
     from CSXCAD.SmoothMeshLines import SmoothMeshLines
-    design = L.X0 + L.PITCH * np.arange(L.N + 1)          # every possible cut edge
     hw = cfg.feed_halfwidth_px * L.PITCH
+    if cfg.mesh == "uniform":
+        idx = np.arange(L.N + 1)                           # every possible cut edge
+    elif cfg.mesh == "adaptive":
+        if mask is None:
+            raise ValueError("the adaptive mesh needs the mask")
+        m = mask if axis == 1 else mask.T                  # rows run along this axis
+        change = np.any(m[1:] != m[:-1], axis=1)           # metal edge between rows i-1 and i
+        idx = np.concatenate(([0, L.N], 1 + np.flatnonzero(change)))
+        if axis == 1:                                      # feed edges
+            idx = np.concatenate((idx, [L.N // 2 - cfg.feed_halfwidth_px, L.N // 2 + cfg.feed_halfwidth_px]))
+    else:
+        raise ValueError(f"unknown mesh {cfg.mesh!r}")
+    lines = L.X0 + L.PITCH * np.unique(idx)
     if cfg.feed_edge is not None:                          # tune the feed impedance
-        design = np.where(np.isclose(np.abs(design), hw), np.sign(design) * cfg.feed_edge, design)
+        lines = np.where(np.isclose(np.abs(lines), hw), np.sign(lines) * cfg.feed_edge, lines)
+    if cfg.mesh == "adaptive":
+        lines = SmoothMeshLines(lines, cfg.adaptive_max_res, ratio=cfg.ratio)
+    return np.asarray(lines)
 
-    # x: design grid, then feeds; the last pml_cells cells of each feed sit in the PML
+
+def _extend(design: np.ndarray, end: float, res: float, ratio: float) -> np.ndarray:
+    """Grade from the design lines out to +-end with cells up to res, keeping the design lines."""
+    from CSXCAD.SmoothMeshLines import SmoothMeshLines
+    right = SmoothMeshLines([design[-2], design[-1], end], res, ratio=ratio, check_symmetry=False)
+    left = SmoothMeshLines([-end, design[0], design[1]], res, ratio=ratio, check_symmetry=False)
+    return np.unique(np.concatenate((left[left < design[0]], design, right[right > design[-1]])))
+
+
+def build_mesh(cfg: SimConfig, mask: np.ndarray | None = None):
+    from CSXCAD.SmoothMeshLines import SmoothMeshLines
+    # x: design lines, then feeds; the last pml_cells cells of each feed sit in the PML
     x_end = -L.X0 + cfg.feed_len + cfg.pml_cells * cfg.feed_pml_res
-    x = SmoothMeshLines(np.concatenate(([-x_end], design, [x_end])),
-                        cfg.feed_pml_res, ratio=cfg.ratio)
+    x = _extend(_design_lines(cfg, mask, 0), x_end, cfg.feed_pml_res, cfg.ratio)
 
-    # y: design grid, graded margins, then uniform PML cells
+    # y: design lines, graded margins, then uniform PML cells
     y_m = -L.X0 + cfg.margin_y
-    y = SmoothMeshLines(np.concatenate(([-y_m], design, [y_m])), cfg.res_y_max, ratio=cfg.ratio)
+    y = _extend(_design_lines(cfg, mask, 1), y_m, cfg.res_y_max, cfg.ratio)
     pml_y = y_m + cfg.res_y_max * np.arange(1, cfg.pml_cells + 1)
     y = np.unique(np.concatenate((-pml_y, y, pml_y)))
 
@@ -98,7 +126,7 @@ def build(mask: np.ndarray, sim_path: str, cfg: SimConfig | None = None):
     fdtd.SetCSX(csx)
     grid = csx.GetGrid()
     grid.SetDeltaUnit(1e-3)
-    x, y, z = build_mesh(cfg)
+    x, y, z = build_mesh(cfg, mask)
     grid.SetLines('x', x)
     grid.SetLines('y', y)
     grid.SetLines('z', z)
@@ -124,7 +152,9 @@ def build(mask: np.ndarray, sim_path: str, cfg: SimConfig | None = None):
     ]
     info = {
         "n_cells": int((len(x) - 1) * (len(y) - 1) * (len(z) - 1)),
+        "mesh": cfg.mesh,
         "mesh_lines": [len(x), len(y), len(z)],
+        "min_cell_mm": [float(np.diff(v).min()) for v in (x, y, z)],
         "n_metal_boxes": len(rects),
         "feed_width_mm": 2 * hw,
         "feed_width_hammerstad_mm": float(hammerstad_width(50, cfg.eps_r, cfg.h_sub)),
