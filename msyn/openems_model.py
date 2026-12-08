@@ -1,7 +1,7 @@
 """openEMS model of one subtractive-rectangle layout with two microstrip ports.
 
 Geometry (mm, origin at the design-area centre, z = 0 on the ground plane):
-  * RO4835 substrate (er 3.739, h 0.508, lossless) over the whole footprint.
+  * RO4835 substrate (er 3.739, h 0.508, tan delta 0.0037 at 3 GHz) over the whole footprint.
   * Ground: the PEC boundary at z = 0.
   * Top metal: zero-thickness PEC from the rasterized mask on the 0.25 mm grid.
   * 50-ohm feeds on the centreline from each x boundary to the design area,
@@ -18,12 +18,15 @@ import numpy as np
 from msyn import layout as L
 
 C0 = 299_792_458.0
+EPS0 = 8.8541878128e-12
 
 
 @dataclass
 class SimConfig:
     eps_r: float = 3.739
     h_sub: float = 0.508
+    tan_delta: float = 0.0037       # substrate loss tangent, exact at f_tan (0 = lossless)
+    f_tan: float = 3e9              # constant conductivity: tan delta scales as f_tan / f
     f_start: float = 2e9
     f_stop: float = 4e9
     f0: float = 3e9                 # Gaussian pulse centre
@@ -135,7 +138,8 @@ def build(mask: np.ndarray, sim_path: str, cfg: SimConfig | None = None):
     grid.SetLines('y', y)
     grid.SetLines('z', z)
 
-    sub = csx.AddMaterial('RO4835', epsilon=cfg.eps_r)
+    kappa = 2 * np.pi * cfg.f_tan * EPS0 * cfg.eps_r * cfg.tan_delta     # S/m
+    sub = csx.AddMaterial('RO4835', epsilon=cfg.eps_r, kappa=kappa)
     sub.AddBox([x[0], y[0], 0], [x[-1], y[-1], cfg.h_sub], priority=0)
 
     pec = csx.AddMetal('PEC')
@@ -161,6 +165,8 @@ def build(mask: np.ndarray, sim_path: str, cfg: SimConfig | None = None):
         "mesh_lines": [len(x), len(y), len(z)],
         "min_cell_mm": [float(np.diff(v).min()) for v in (x, y, z)],
         "n_metal_boxes": len(rects),
+        "tan_delta": cfg.tan_delta,
+        "kappa_S_per_m": float(kappa),
         "feed_width_mm": 2 * hw,
         "feed_width_hammerstad_mm": float(hammerstad_width(50, cfg.eps_r, cfg.h_sub)),
         "port_len_mm": float(port_len),

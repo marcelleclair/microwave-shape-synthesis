@@ -36,6 +36,8 @@ def main():
     ap.add_argument("--pitch", type=float, default=None,
                     help="uniform mesh spacing in mm (default 0.25, the layout grid)")
     ap.add_argument("--max-timesteps", type=int, default=None)
+    ap.add_argument("--tan-delta", type=float, default=None,
+                    help="substrate loss tangent at 3 GHz (default 0.0037; 0 = lossless)")
     ap.add_argument("--feed-edge", type=float, default=None,
                     help="move the grid lines at y = +-0.5 mm to +-this value")
     args = ap.parse_args()
@@ -50,6 +52,8 @@ def main():
     if args.feed_edge is not None:
         cfg.feed_edge = args.feed_edge
     cfg.mesh = args.mesh
+    if args.tan_delta is not None:
+        cfg.tan_delta = args.tan_delta
     if args.pitch:
         cfg.pitch = args.pitch
     if args.max_timesteps:

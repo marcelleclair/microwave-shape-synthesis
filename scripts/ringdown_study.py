@@ -68,6 +68,8 @@ def main():
     ap.add_argument("--openems-bin", required=True)
     ap.add_argument("--max-timesteps", type=int, default=400_000)
     ap.add_argument("--trunc", type=float, default=0.75)
+    ap.add_argument("--end-criteria", type=float, default=1e-4)
+    ap.add_argument("--tan-delta", type=float, default=None, help="passed to run_layout.py")
     args = ap.parse_args()
 
     out = Path(args.out).resolve()
@@ -79,7 +81,9 @@ def main():
         if not (run_dir / "sparams.npz").exists():
             cmd = [sys.executable, str(ROOT / "scripts/run_layout.py"), str(lay), "--out", str(run_dir),
                    "--engine", "gpu", "--exact-endcriteria", "--openems-bin", args.openems_bin,
-                   "--max-timesteps", str(args.max_timesteps)]
+                   "--max-timesteps", str(args.max_timesteps), "--end-criteria", str(args.end_criteria)]
+            if args.tan_delta is not None:
+                cmd += ["--tan-delta", str(args.tan_delta)]
             t0 = time.perf_counter()
             with open(out / f"{lay.stem}.log", "w") as log:
                 subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, check=True)
@@ -105,6 +109,8 @@ def main():
             "metal_fraction": round(desc["metal_fraction"], 4),
             "port_connected": desc["port_connected"],
             "n_islands": desc["n_islands"],
+            "tan_delta": res.get("tan_delta", 0.0),
+            "end_criteria": res["end_criteria"],
             "timesteps": steps,
             "capped": steps >= args.max_timesteps,
             "solve_s": round(res["t_solve_s"], 1),
