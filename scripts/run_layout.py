@@ -29,6 +29,9 @@ def main():
     ap.add_argument("--openems-bin", default=None,
                     help="run this openEMS executable on the written XML instead of the "
                          "Python bindings (e.g. a build with GPU backends)")
+    ap.add_argument("--exact-endcriteria", action="store_true",
+                    help="check the energy stop every Nyquist interval for the whole run, "
+                         "so repeated runs stop at the same timestep")
     ap.add_argument("--feed-edge", type=float, default=None,
                     help="move the grid lines at y = +-0.5 mm to +-this value")
     args = ap.parse_args()
@@ -56,6 +59,8 @@ def main():
         kw.update(numThreads=args.threads, engine="multithreaded")
     if args.engine:
         kw["engine"] = args.engine
+    if args.exact_endcriteria:
+        kw["exact_endcriteria"] = True
     t1 = time.perf_counter()
     if args.openems_bin:
         sim_path.mkdir(parents=True, exist_ok=True)
@@ -65,6 +70,8 @@ def main():
         cmd = [args.openems_bin, "model.xml", "--verbose=1", "--dump-statistics"]
         if args.engine:
             cmd.append(f"--engine={args.engine}")
+        if args.exact_endcriteria:
+            cmd.append("--exact-endcriteria")
         if args.threads:
             cmd += ["--engine=multithreaded", f"--numThreads={args.threads}"]
         subprocess.run(cmd, cwd=sim_path, check=True)
@@ -88,6 +95,7 @@ def main():
         "feed_edge": cfg.feed_edge,
         "engine": args.engine or ("multithreaded" if args.threads else "fastest"),
         "end_criteria": cfg.end_criteria,
+        "exact_endcriteria": args.exact_endcriteria,
         "t_build_s": t1 - t0,
         "t_solve_s": t2 - t1,
         "t_post_s": t3 - t2,
