@@ -67,23 +67,42 @@ def mask_to_rects(mask: np.ndarray) -> list[tuple[int, int, int, int]]:
 
 
 def label_islands(mask: np.ndarray) -> tuple[np.ndarray, int]:
-    """Label 4-connected metal regions; returns (labels, count), 0 = no metal."""
+    """Label 4-connected metal regions; returns (labels, count), 0 = no metal.
+
+    Union-find over the horizontal metal runs of each row: two runs in adjacent
+    rows belong together when their column ranges overlap.
+    """
+    runs = []                                   # (row, start, stop) per run
+    row_runs = []                               # indices into runs, per row
+    for iy in range(mask.shape[0]):
+        d = np.diff(np.concatenate(([0], mask[iy].astype(np.int8), [0])))
+        starts, stops = np.flatnonzero(d == 1), np.flatnonzero(d == -1)
+        row_runs.append(range(len(runs), len(runs) + len(starts)))
+        runs.extend((iy, a, b) for a, b in zip(starts, stops))
+    parent = list(range(len(runs)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for iy in range(1, mask.shape[0]):
+        prev, cur = row_runs[iy - 1], row_runs[iy]
+        j = prev.start
+        for i in cur:                           # both lists are sorted by start
+            _, a, b = runs[i]
+            while j < prev.stop and runs[j][2] <= a:
+                j += 1
+            k = j
+            while k < prev.stop and runs[k][1] < b:
+                parent[find(i)] = find(k)
+                k += 1
     labels = np.zeros(mask.shape, dtype=np.int32)
-    n = 0
-    for start in zip(*np.nonzero(mask)):
-        if labels[start]:
-            continue
-        n += 1
-        labels[start] = n
-        stack = [start]
-        while stack:
-            y, x = stack.pop()
-            for yy, xx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
-                if (0 <= yy < mask.shape[0] and 0 <= xx < mask.shape[1]
-                        and mask[yy, xx] and not labels[yy, xx]):
-                    labels[yy, xx] = n
-                    stack.append((yy, xx))
-    return labels, n
+    roots = {}
+    for i, (iy, a, b) in enumerate(runs):
+        labels[iy, a:b] = roots.setdefault(find(i), len(roots) + 1)
+    return labels, len(roots)
 
 
 def descriptors(mask: np.ndarray, port_halfwidth_px: int = 2) -> dict:
