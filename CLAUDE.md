@@ -32,7 +32,7 @@ $PY scripts/run_layout.py through --out runs/through $GPU
 # lossless model: --tan-delta 0 ; finer mesh for convergence checks: --pitch 0.125 --feed-edge 0.5
 
 # generate a sampled set of random layouts
-$PY scripts/generate_layouts.py --n 50 --seed 1 --frac-min 0.4 --out layouts/some_set
+$PY scripts/generate_layouts.py --n 50 --seed 1 --out layouts/some_set   # 1,000 take about 3 min
 
 # simulate a set and measure ring-down (truncation sensitivity), writes summary.csv
 $PY scripts/ringdown_study.py layouts/some_set --out runs/some_study \
@@ -44,7 +44,8 @@ $PY scripts/ringdown_study.py layouts/some_set --out runs/some_study \
 ## Architecture
 
 - `msyn/layout.py`: the fixed design grid (120 × 120 pixels of 0.25 mm, origin at the area centre, x from port 1 to port 2) and the `Cut` type (cx, cy, w, h in mm). `rasterize` turns cuts into a binary metal mask `mask[iy, ix]`, the source of truth for geometry. `mask_to_rects` merges metal runs into few rectangles for openEMS. `descriptors` gives metal fraction, port-to-port connectivity and island count. Layout JSON files are `{"cuts": [{cx, cy, w, h}, ...], ...}`.
-- `msyn/generator.py`: random layouts as specified in the plan (1 to 12 cuts weighted toward 3 to 8, log-uniform sides 0.5 to 20 mm), accepted into metal-fraction and connectivity quotas, with duplicates and mirror images removed via `mask_key`. The base generator almost never goes below 40% metal, which is why `--frac-min 0.4` is used.
+- `msyn/generator.py`: random layouts (1 to 12 cuts weighted toward 3 to 8; each cut a block with log-uniform sides 0.5 to 30 mm or, with probability `p_slot` 0.4, a slot 0.25 to 1 mm wide and 2 to 30 mm long), accepted into quotas over metal-fraction bins (8 bins, 20 to 100%; 0 to 20% needs a different generator, not done yet) and three connectivity classes (connected / coupled across gaps of at most 1 mm / isolated; default 60/30/10%), with duplicates and mirror images removed via `mask_key`. Slots and the coupled quota exist so the data covers gap coupling (series gaps, gap-coupled resonators). The `ringdown_study` set predates this generator (old version, `--frac-min 0.4`).
+- `layout.port_gap_px`: the connectivity class comes from this. It is the narrowest gap the signal must cross between the feeds, counting only gaps straight across x or y whose edges face each other along at least 1 mm; corner-to-corner proximity does not count. The feed lines count as metal.
 - `msyn/openems_model.py`: `SimConfig` holds every physical and numerical setting. `build(mask, ...)` makes the openEMS model and returns `(fdtd, csx, ports, info)`; `s_params` post-processes. Key points:
   - Mesh: uniform 0.25 mm in the design area by default, so every possible cut edge is a mesh line (`mesh="adaptive"` exists but was rejected in M1: it shifts resonances by about 1%). `pitch` refines the uniform mesh and must divide 0.25 mm.
   - Feed impedance is set by moving the mesh lines at y = ±0.5 mm to `feed_edge` (default ±0.47 mm, giving 50.0 Ω on the 0.25 mm mesh). The right value depends on the pitch: use `--feed-edge 0.5` with `--pitch 0.125`.

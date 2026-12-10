@@ -2,13 +2,22 @@
 
 Base generator (one layout):
   * number of cuts N from 1 to 12, weighted toward 3 to 8;
-  * each cut: centre uniform in the design area, side lengths log-uniform from
-    0.5 to 20 mm, edges snapped to the 0.25 mm grid and clipped to the area.
+  * each cut is a block (probability 1 - p_slot) or a slot (p_slot):
+      - block: side lengths log-uniform from 0.5 to 30 mm;
+      - slot: width 0.25 to 1 mm (1 to 4 pixels, uniform), length log-uniform
+        from 2 to 30 mm, horizontal or vertical with equal probability.
+    Centres are uniform in the design area; edges are snapped to the 0.25 mm grid
+    and clipped to the area. Slots make the narrow gaps that couple separate
+    pieces of metal (series gaps, coupled lines, gap-coupled resonators).
 
 Sampling: layouts are accepted into quotas so the set fills equal-count bins of
-metal fraction (default 10 bins from 20% to 100%) with a fixed share of
-port-connected layouts (default 80%) in every bin. Exact duplicates are dropped,
-including layouts that are mirror images of one already accepted.
+metal fraction (default 8 bins from 20% to 100%) and, in every bin, fixed shares
+of three connectivity classes:
+  * connected: a metal path joins the feeds;
+  * coupled: no metal path, but the feeds are joined across gaps no wider than
+    coupled_max_mm (default 1 mm), so the signal couples capacitively;
+  * isolated: every path crosses a wider gap.
+Exact duplicates are dropped, including mirror images of a layout already accepted.
 """
 from __future__ import annotations
 
@@ -22,16 +31,28 @@ import numpy as np
 from msyn import layout as L
 
 N_WEIGHTS = np.array([1, 1, 3, 3, 3, 3, 3, 3, 1, 1, 1, 1], dtype=float)   # N = 1..12
-SIDE_MIN, SIDE_MAX = 0.5, 20.0                                            # mm
+SIDE_MIN, SIDE_MAX = 0.5, 30.0                                            # block sides, mm
+SLOT_WIDTH_PX = (1, 4)                                                    # 0.25 to 1 mm
+SLOT_LEN_MIN, SLOT_LEN_MAX = 2.0, 30.0                                    # mm
+CLASSES = ("connected", "coupled", "isolated")
 
 
-def random_cuts(rng: np.random.Generator) -> list[L.Cut]:
+def _log_uniform(rng, lo, hi, size=None):
+    return np.exp(rng.uniform(np.log(lo), np.log(hi), size=size))
+
+
+def random_cuts(rng: np.random.Generator, p_slot: float = 0.4) -> list[L.Cut]:
     n = rng.choice(np.arange(1, 13), p=N_WEIGHTS / N_WEIGHTS.sum())
     cuts = []
     for _ in range(n):
         c = rng.uniform(L.X0, -L.X0, size=2)
-        side = np.exp(rng.uniform(np.log(SIDE_MIN), np.log(SIDE_MAX), size=2))
-        px = np.maximum(np.round(side / L.PITCH), 2).astype(int)           # >= 0.5 mm
+        if rng.random() < p_slot:
+            width = rng.integers(SLOT_WIDTH_PX[0], SLOT_WIDTH_PX[1] + 1)
+            length = max(int(round(_log_uniform(rng, SLOT_LEN_MIN, SLOT_LEN_MAX) / L.PITCH)), 1)
+            px = np.array([length, width] if rng.random() < 0.5 else [width, length])
+        else:
+            side = _log_uniform(rng, SIDE_MIN, SIDE_MAX, size=2)
+            px = np.maximum(np.round(side / L.PITCH), 2).astype(int)       # >= 0.5 mm
         lo = np.round((c - px * L.PITCH / 2 - L.X0) / L.PITCH).astype(int)
         lo, hi = np.clip(lo, 0, L.N), np.clip(lo + px, 0, L.N)             # clip to the area
         w, h = (hi - lo) * L.PITCH
@@ -46,31 +67,52 @@ def mask_key(mask: np.ndarray) -> str:
     return min(hashlib.sha1(np.packbits(v).tobytes()).hexdigest() for v in variants)
 
 
-def sample(n: int, seed: int, n_bins: int = 10, frac_min: float = 0.2,
-           connected_share: float = 0.8, max_tries: int = 200_000) -> tuple[list[dict], dict]:
+def connectivity_class(d: dict, coupled_max_mm: float) -> str:
+    if d["port_connected"]:
+        return "connected"
+    gap = d["port_gap_mm"]
+    return "coupled" if gap is not None and gap <= coupled_max_mm + 1e-9 else "isolated"
+
+
+def _split(total: int, shares: tuple[float, ...]) -> list[int]:
+    """Integer counts in the given shares that add up to total (largest remainder)."""
+    raw = np.asarray(shares) / sum(shares) * total
+    out = np.floor(raw).astype(int)
+    for i in np.argsort(out - raw)[: total - out.sum()]:
+        out[i] += 1
+    return out.tolist()
+
+
+def sample(n: int, seed: int, n_bins: int = 8, frac_min: float = 0.2,
+           shares: tuple[float, float, float] = (0.6, 0.3, 0.1),
+           coupled_max_mm: float = 1.0, p_slot: float = 0.4,
+           max_tries: int = 500_000) -> tuple[list[dict], dict]:
     """Draw n layouts filling the metal-fraction and connectivity quotas.
 
+    shares: fractions of (connected, coupled, isolated) layouts in every bin.
     Returns (layouts, report). Each layout is a dict with its cuts and descriptors.
     """
     rng = np.random.default_rng(seed)
     edges = np.linspace(frac_min, 1.0, n_bins + 1)
-    per_bin = np.full(n_bins, n // n_bins)
-    per_bin[: n % n_bins] += 1
-    quota_conn = np.round(per_bin * connected_share).astype(int)
-    quota = {(b, True): quota_conn[b] for b in range(n_bins)}
-    quota.update({(b, False): per_bin[b] - quota_conn[b] for b in range(n_bins)})
+    quota = {}
+    for b, nb in enumerate(_split(n, (1,) * n_bins)):
+        for cls, q in zip(CLASSES, _split(nb, shares)):
+            quota[(b, cls)] = q
+    max_gap_px = int(round(coupled_max_mm / L.PITCH)) + 1
 
     seen, layouts, tries = set(), [], 0
     while sum(quota.values()) > 0 and tries < max_tries:
         tries += 1
-        cuts = random_cuts(rng)
+        cuts = random_cuts(rng, p_slot)
         mask = L.rasterize(cuts)
-        d = L.descriptors(mask)
-        f = d["metal_fraction"]
+        f = float(mask.mean())
         if f < frac_min:
             continue
         b = min(int(np.searchsorted(edges, f, side="right") - 1), n_bins - 1)
-        slot = (b, d["port_connected"])
+        if all(quota[(b, cls)] <= 0 for cls in CLASSES):
+            continue
+        d = L.descriptors(mask, max_gap_px=max_gap_px)
+        slot = (b, connectivity_class(d, coupled_max_mm))
         if quota[slot] <= 0:
             continue
         key = mask_key(mask)
@@ -79,10 +121,11 @@ def sample(n: int, seed: int, n_bins: int = 10, frac_min: float = 0.2,
         seen.add(key)
         quota[slot] -= 1
         layouts.append({"cuts": [asdict(c) for c in cuts], "descriptors": d,
-                        "bin": b, "mask_key": key})
+                        "bin": b, "class": slot[1], "mask_key": key})
     report = {"seed": seed, "tries": tries, "accepted": len(layouts),
-              "unfilled": {f"bin{b}_{'conn' if c else 'open'}": int(q)
-                           for (b, c), q in quota.items() if q > 0},
+              "settings": {"n_bins": n_bins, "frac_min": frac_min, "shares": list(shares),
+                           "coupled_max_mm": coupled_max_mm, "p_slot": p_slot},
+              "unfilled": {f"bin{b}_{c}": int(q) for (b, c), q in quota.items() if q > 0},
               "bin_edges": edges.tolist()}
     return layouts, report
 

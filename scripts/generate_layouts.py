@@ -20,8 +20,17 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--frac-min", type=float, default=0.2,
                     help="lower edge of the metal-fraction bins")
+    ap.add_argument("--shares", type=float, nargs=3, default=(0.6, 0.3, 0.1),
+                    metavar=("CONNECTED", "COUPLED", "ISOLATED"),
+                    help="share of each connectivity class in every metal-fraction bin")
+    ap.add_argument("--coupled-max-mm", type=float, default=1.0,
+                    help="widest gap a coupled layout may cross between the feeds")
+    ap.add_argument("--p-slot", type=float, default=0.4,
+                    help="probability that a cut is a thin slot instead of a block")
     args = ap.parse_args()
-    layouts, report = G.sample(args.n, args.seed, frac_min=args.frac_min)
+    layouts, report = G.sample(args.n, args.seed, frac_min=args.frac_min,
+                               shares=tuple(args.shares), coupled_max_mm=args.coupled_max_mm,
+                               p_slot=args.p_slot)
     G.write(layouts, report, args.out)
     print(json.dumps(report, indent=2))
 

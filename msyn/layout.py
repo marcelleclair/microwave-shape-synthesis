@@ -105,16 +105,75 @@ def label_islands(mask: np.ndarray) -> tuple[np.ndarray, int]:
     return labels, len(roots)
 
 
-def descriptors(mask: np.ndarray, port_halfwidth_px: int = 2) -> dict:
-    """Metal fraction, port-to-port connectivity and island count (4-connectivity)."""
-    labels, n_islands = label_islands(mask)
+def _with_feeds(mask: np.ndarray, port_halfwidth_px: int) -> np.ndarray:
+    """The mask with one extra column on each side holding the feed line ends."""
+    mid = N // 2
+    padded = np.zeros((N, N + 2), dtype=np.uint8)
+    padded[:, 1:-1] = mask
+    padded[mid - port_halfwidth_px: mid + port_halfwidth_px, [0, -1]] = 1
+    return padded
+
+
+def _feeds_joined(padded: np.ndarray, port_halfwidth_px: int) -> bool:
+    labels, _ = label_islands(padded)
     mid = N // 2
     rows = slice(mid - port_halfwidth_px, mid + port_halfwidth_px)
-    left = set(labels[rows, 0].ravel()) - {0}
-    right = set(labels[rows, -1].ravel()) - {0}
+    return bool(labels[rows, 0][0] == labels[rows, -1][0])
+
+
+def _gap_bridges(m: np.ndarray, g: int, min_facing: int) -> np.ndarray:
+    """Empty pixels lying in a gap of at most g pixels between metal on their left
+    and right, in runs at least min_facing pixels long along the gap.
+
+    Works along axis 1 (x); call it on the transpose for gaps along y.
+    """
+    idx = np.arange(m.shape[1])
+    left = np.maximum.accumulate(np.where(m, idx, -10**6), axis=1)
+    right = np.minimum.accumulate(np.where(m, idx, 10**6)[:, ::-1], axis=1)[:, ::-1]
+    bridge = (m == 0) & (right - left - 1 <= g)
+    # Opening along the gap (axis 0): keep only runs of at least min_facing pixels.
+    core = bridge.copy()
+    for s in range(1, min_facing):
+        core[:-s] &= bridge[s:]
+        core[-s:] = False
+    kept = core.copy()
+    for s in range(1, min_facing):
+        kept[s:] |= core[:-s]
+    return kept
+
+
+def port_gap_px(mask: np.ndarray, port_halfwidth_px: int = 2, max_gap_px: int = 8,
+                min_facing_px: int = 4) -> int | None:
+    """Narrowest gap, in pixels, that the signal must cross from feed 1 to feed 2.
+
+    0 means a metal path joins the feeds. g > 0 means the feeds join once gaps of at
+    most g pixels are bridged, where a gap counts only if it runs straight across
+    (in x or y) between two metal edges facing each other along at least
+    min_facing_px pixels (default 1 mm, about the feed width). The feed lines count
+    as metal, so a cut across a feed end is a gap too. Corner-to-corner proximity
+    does not count: it couples too weakly to carry the signal. None means no
+    coupling path with gaps up to max_gap_px.
+    """
+    padded = _with_feeds(mask, port_halfwidth_px)
+    if _feeds_joined(padded, port_halfwidth_px):
+        return 0
+    for g in range(1, max_gap_px + 1):
+        bridged = (padded
+                   | _gap_bridges(padded, g, min_facing_px)         # gaps across x
+                   | _gap_bridges(padded.T, g, min_facing_px).T)    # gaps across y
+        if _feeds_joined(bridged.astype(np.uint8), port_halfwidth_px):
+            return g
+    return None
+
+
+def descriptors(mask: np.ndarray, port_halfwidth_px: int = 2, max_gap_px: int = 8) -> dict:
+    """Metal fraction, port-to-port connectivity, coupling gap and island count."""
+    _, n_islands = label_islands(mask)
+    gap = port_gap_px(mask, port_halfwidth_px, max_gap_px)
     return {
         "metal_fraction": float(mask.mean()),
-        "port_connected": bool(left & right),
+        "port_connected": gap == 0,
+        "port_gap_mm": None if gap is None else gap * PITCH,
         "n_islands": int(n_islands),
     }
 
