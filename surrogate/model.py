@@ -44,3 +44,130 @@ class CNNA(nn.Module):
 
     def forward(self, x):
         return self.head(self.encoder(x)).view(-1, 4, self.n_freq)
+
+
+class PoleResidueHead(nn.Module):
+    """Turns a feature vector into S11 and S21 as a sum of resonant terms.
+
+    With s = j f / f0 (f0 = 3 GHz), for each output m (S11, S21):
+        S_m(s) = exp(-s tau_m) * (d_m + sum_k [r_mk / (s - p_k) + conj(r_mk) / (s - conj(p_k))])
+    The K poles p_k = -sigma_k + j omega_k are shared by both outputs (a two-port's
+    responses have the same natural frequencies); residues, constants and delays are
+    per output. Residues are r = sigma * rho, so rho is the height of a resonance's
+    peak and stays of order 1. Returns (n, 4, F): Re S11, Im S11, Re S21, Im S21.
+
+    Negative result (Dec 2026, pilot data): the form itself fits the data well (10 pole
+    pairs fitted directly per layout, no network: mean complex error 0.0095 on 128
+    layouts, half the mesh noise floor; 20 pairs: 0.0065). But behind option A's
+    encoder it trains worse than the direct 4 x F output: 128-layout overfit test
+    (8,000 steps, batch 32, no augmentation, no weight decay) 0.172 against 0.106,
+    with loss spikes. Likely causes: the arbitrary assignment of resonances to pole
+    slots, and the encoder (both heads stall above 0.1). Kept for reference; not used.
+    """
+
+    def __init__(self, c_in: int, f_hz, n_poles: int = 10, f0: float = 3e9,
+                 omega=(0.2, 2.0), sigma=(1e-3, 1.0), tau_max: float = 20.0):
+        super().__init__()
+        self.K, self.omega, self.tau_max = n_poles, omega, tau_max
+        self.log_sigma = (float(torch.log(torch.tensor(sigma[0]))), float(torch.log(torch.tensor(sigma[1]))))
+        self.register_buffer("w", torch.as_tensor(f_hz, dtype=torch.float32) / f0)      # (F,)
+        # per sample: omega (K), sigma (K), rho Re/Im (2 x K x 2), d Re/Im (2 x 2), tau (2)
+        self.n_out = 2 * n_poles + 4 * n_poles + 4 + 2
+        self.lin = nn.Linear(c_in, self.n_out)
+        with torch.no_grad():
+            self.lin.weight.mul_(0.1)
+            b = torch.zeros(self.n_out)
+            # poles start spread evenly over 1.5 to 4.5 GHz, moderately damped
+            w0 = torch.linspace(0.5, 1.5, n_poles)
+            u = (w0 - omega[0]) / (omega[1] - omega[0])
+            b[:n_poles] = torch.log(u / (1 - u))
+            b[n_poles:2 * n_poles] = -1.0
+            b[-2:] = -1.5                                                               # tau about 3.6
+            self.lin.bias.copy_(b)
+
+    def forward(self, h):
+        return self.decode(self.lin(h))
+
+    def decode(self, o):
+        """Raw parameters (n, n_out) to S (n, 4, F)."""
+        K = self.K
+        omega = self.omega[0] + (self.omega[1] - self.omega[0]) * torch.sigmoid(o[:, :K])
+        lo, hi = self.log_sigma
+        sigma = torch.exp(lo + (hi - lo) * torch.sigmoid(o[:, K:2 * K]))
+        rho = o[:, 2 * K:6 * K].view(-1, 2, K, 2)
+        d = o[:, 6 * K:6 * K + 4].view(-1, 2, 2)
+        tau = self.tau_max * torch.sigmoid(o[:, -2:])                                   # (n, 2)
+
+        s = 1j * self.w.to(torch.complex64)                                             # (F,)
+        p = torch.complex(-sigma, omega)                                                # (n, K)
+        r = sigma[:, None] * torch.complex(rho[..., 0], rho[..., 1])                    # (n, 2, K)
+        sp = s[None, None, :] - p[:, :, None]                                           # (n, K, F)
+        spc = s[None, None, :] - p.conj()[:, :, None]
+        terms = r[..., None] / sp[:, None] + r.conj()[..., None] / spc[:, None]         # (n, 2, K, F)
+        S = torch.complex(d[..., 0], d[..., 1])[..., None] + terms.sum(2)               # (n, 2, F)
+        S = S * torch.exp(-s[None, None, :] * tau[..., None])
+        return torch.stack([S[:, 0].real, S[:, 0].imag, S[:, 1].real, S[:, 1].imag], dim=1)
+
+
+class CNNPR(nn.Module):
+    """Option A's encoder with the pole-residue head instead of the direct 4 x F output.
+    Negative result, see PoleResidueHead."""
+
+    def __init__(self, f_hz, n_poles: int = 10, in_ch: int = 3, widths=(32, 64, 128, 256, 256),
+                 head: int = 512, dropout: float = 0.1):
+        super().__init__()
+        base = CNNA(n_freq=len(f_hz), in_ch=in_ch, widths=widths, head=head, dropout=dropout)
+        self.encoder = base.encoder
+        self.mlp = nn.Sequential(*list(base.head.children())[:-1])                      # up to the 512 features
+        self.out = PoleResidueHead(head, f_hz, n_poles)
+        self.n_freq = len(f_hz)
+
+    def forward(self, x):
+        return self.out(self.mlp(self.encoder(x)))
+
+
+class CNNB(nn.Module):
+    """Option B: like option A but stops at 8 x 8 and adds skips from the finer stages.
+
+    Four stride-2 stages take 120 x 120 to 8 x 8 (60, 30, 15, 8). The 30 x 30 and
+    15 x 15 features go through a 1 x 1 convolution and adaptive max pooling to 8 x 8
+    (max, not average, so a narrow slot is not averaged away) and are joined to the
+    deepest features. Two residual blocks at 8 x 8 mix them across the area, a 1 x 1
+    convolution reduces to `reduce` channels, and the direct MLP head of option A
+    gives the 4 x F output.
+    """
+
+    def __init__(self, n_freq: int = 101, in_ch: int = 3, widths=(32, 64, 128, 256), skip_ch: int = 32,
+                 reduce: int = 128, head: int = 512, dropout: float = 0.1):
+        super().__init__()
+        self.stem = nn.Sequential(nn.Conv2d(in_ch, widths[0], 3, 1, 1, bias=False), nn.BatchNorm2d(widths[0]),
+                                  nn.ReLU(inplace=True))
+        stages, c = [], widths[0]
+        for w in widths:
+            stages.append(nn.Sequential(Block(c, w, stride=2), Block(w, w)))
+            c = w
+        self.stages = nn.ModuleList(stages)
+        side = 120
+        for _ in widths:
+            side = (side + 1) // 2                     # 120 -> 60 -> 30 -> 15 -> 8
+        self.side = side
+        self.skips = nn.ModuleList([
+            nn.Sequential(nn.Conv2d(widths[i], skip_ch, 1, bias=False), nn.BatchNorm2d(skip_ch),
+                          nn.ReLU(inplace=True), nn.AdaptiveMaxPool2d(side))
+            for i in (1, 2)])                          # the 30 x 30 and 15 x 15 stages
+        c_cat = widths[-1] + 2 * skip_ch
+        self.fuse = nn.Sequential(Block(c_cat, widths[-1]), Block(widths[-1], widths[-1]),
+                                  nn.Conv2d(widths[-1], reduce, 1, bias=False), nn.BatchNorm2d(reduce),
+                                  nn.ReLU(inplace=True))
+        self.head = nn.Sequential(nn.Flatten(), nn.Linear(reduce * side * side, head), nn.ReLU(inplace=True),
+                                  nn.Dropout(dropout), nn.Linear(head, 4 * n_freq))
+        self.n_freq = n_freq
+
+    def forward(self, x):
+        x = self.stem(x)
+        feats = []
+        for st in self.stages:
+            x = st(x)
+            feats.append(x)
+        x = torch.cat([x, self.skips[0](feats[1]), self.skips[1](feats[2])], dim=1)
+        return self.head(self.fuse(x)).view(-1, 4, self.n_freq)
