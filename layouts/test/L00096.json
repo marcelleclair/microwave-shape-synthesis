@@ -1,0 +1,26 @@
+{
+ "name": "L00096",
+ "cuts": [
+  {
+   "cx": -14.375,
+   "cy": -3.625,
+   "w": 1.25,
+   "h": 12.25
+  },
+  {
+   "cx": -3.5,
+   "cy": 10.0,
+   "w": 3.0,
+   "h": 3.0
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.9729861111111111,
+  "port_connected": false,
+  "port_gap_mm": 1.25,
+  "n_islands": 1
+ },
+ "bin": 7,
+ "class": "isolated",
+ "mask_key": "211b13f2be4acd6db0fd9a3f1e5317744e9f361a"
+}
