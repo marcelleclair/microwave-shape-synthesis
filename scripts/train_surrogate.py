@@ -1,4 +1,4 @@
-"""Train option A (CNN + MLP head) on a packed set and report the plan's metrics.
+"""Train a surrogate (option A by default; --arch) on a packed set and report the plan's metrics.
 
 Run with the PyTorch venv:
   ~/pytorch/.venv/bin/python scripts/train_surrogate.py --data data/pilot.h5 --out runs/surrogate/a0
@@ -27,7 +27,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from surrogate import data as D                   # noqa: E402
 from surrogate import metrics as MT               # noqa: E402
-from surrogate.model import CNNA                  # noqa: E402
+from surrogate.model import CNNA, CNNA8, SetTransformerD   # noqa: E402
+
+ARCHS = {"A": (CNNA, D.Batcher), "A8": (CNNA8, D.Batcher), "D": (SetTransformerD, D.RectBatcher)}
 
 
 @torch.no_grad()
@@ -40,6 +42,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--arch", choices=list(ARCHS), default="A",
+                    help="A: CNN on the mask; A8: CNN to 8 x 8 with skips; D: set transformer on the cuts")
     ap.add_argument("--test", default=None, help="packed held-out test set, scored once at the end")
     ap.add_argument("--val-frac", type=float, default=0.1)
     ap.add_argument("--split-seed", type=int, default=0)
@@ -69,9 +73,10 @@ def main():
     print(f"{len(full)} layouts usable: {len(train)} train, {len(val)} val; {len(full.f)} frequencies")
 
     dev = torch.device(args.device)
-    tb = D.Batcher(train, dev, args.p_yflip, args.p_xflip)
-    vb = D.Batcher(val, dev)
-    model = CNNA(n_freq=len(full.f)).to(dev)
+    net, batcher = ARCHS[args.arch]
+    tb = batcher(train, dev, args.p_yflip, args.p_xflip)
+    vb = batcher(val, dev)
+    model = net(n_freq=len(full.f)).to(dev)
     n_par = sum(p.numel() for p in model.parameters())
     print(f"model: {n_par / 1e6:.2f} M parameters on {dev}")
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.wd)
@@ -117,7 +122,7 @@ def main():
            "val_nearest_neighbour": MT.evaluate(nn_pred, val.y)}
     if args.test:
         test = D.load(args.test)
-        pt = predict(model, D.Batcher(test, dev))
+        pt = predict(model, batcher(test, dev))
         res["test"] = MT.evaluate(pt, test.y)
         res["test_breakdown"] = MT.breakdown(pt, test.y, test.meta)
         res["test_nearest_neighbour"] = MT.evaluate(MT.nearest_neighbour(train.mask, train.y, test.mask), test.y)

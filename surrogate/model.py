@@ -126,8 +126,8 @@ class CNNPR(nn.Module):
         return self.out(self.mlp(self.encoder(x)))
 
 
-class CNNB(nn.Module):
-    """Option B: like option A but stops at 8 x 8 and adds skips from the finer stages.
+class CNNA8(nn.Module):
+    """Option A at 8 x 8: like option A but stops at 8 x 8 and adds skips from the finer stages.
 
     Four stride-2 stages take 120 x 120 to 8 x 8 (60, 30, 15, 8). The 30 x 30 and
     15 x 15 features go through a 1 x 1 convolution and adaptive max pooling to 8 x 8
@@ -171,3 +171,34 @@ class CNNB(nn.Module):
             feats.append(x)
         x = torch.cat([x, self.skips[0](feats[1]), self.skips[1](feats[2])], dim=1)
         return self.head(self.fuse(x)).view(-1, 4, self.n_freq)
+
+
+class SetTransformerD(nn.Module):
+    """Option D: a set transformer on the cut list.
+
+    Input x = (tokens, pad) from data.rect_tokens: two feed tokens and up to 12 cut tokens
+    (edges, centre, size, log size, cut/feed flag); pad marks unused slots. Self-attention
+    without positional encoding, so the order of the cuts does not matter; the network has
+    to learn the overlap logic (where cuts merge) itself. Pooling by attention with `seeds`
+    learned queries, then an MLP head to the 4 x F output as in option A.
+    """
+
+    def __init__(self, n_freq: int = 101, n_feat: int = 11, d: int = 128, heads: int = 8, layers: int = 4,
+                 seeds: int = 4, head: int = 512, dropout: float = 0.1):
+        super().__init__()
+        self.embed = nn.Sequential(nn.Linear(n_feat, d), nn.ReLU(inplace=True), nn.Linear(d, d))
+        layer = nn.TransformerEncoderLayer(d, heads, 4 * d, dropout, batch_first=True, norm_first=True)
+        self.encoder = nn.TransformerEncoder(layer, layers, enable_nested_tensor=False)
+        self.norm = nn.LayerNorm(d)
+        self.seeds = nn.Parameter(torch.randn(1, seeds, d) * d ** -0.5)
+        self.pool = nn.MultiheadAttention(d, heads, dropout=dropout, batch_first=True)
+        self.head = nn.Sequential(nn.Linear(seeds * d, head), nn.ReLU(inplace=True), nn.Dropout(dropout),
+                                  nn.Linear(head, 4 * n_freq))
+        self.n_freq = n_freq
+
+    def forward(self, x):
+        tok, pad = x
+        h = self.norm(self.encoder(self.embed(tok), src_key_padding_mask=pad))
+        q = self.seeds.expand(len(tok), -1, -1)
+        z, _ = self.pool(q, h, h, key_padding_mask=pad, need_weights=False)
+        return self.head(z.flatten(1)).view(-1, 4, self.n_freq)

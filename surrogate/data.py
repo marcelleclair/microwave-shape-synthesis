@@ -34,13 +34,14 @@ class Split:
     y: np.ndarray                # (n, 4, F) float32
     f: np.ndarray                # (F,) Hz
     meta: dict                   # 1-D arrays: class, metal_fraction, n_rects, passive, capped, ...
+    rects: np.ndarray            # (n, 12, 4) float32 cuts as cx, cy, w, h in mm, zero-padded (option D)
 
     def __len__(self):
         return len(self.name)
 
     def subset(self, idx):
         return Split(self.name[idx], self.mask[idx], self.y[idx], self.f,
-                     {k: v[idx] for k, v in self.meta.items()})
+                     {k: v[idx] for k, v in self.meta.items()}, self.rects[idx])
 
 
 def load(path: str, drop_bad: bool = True) -> Split:
@@ -55,8 +56,9 @@ def load(path: str, drop_bad: bool = True) -> Split:
         for k in ("class",):
             meta[k] = meta[k].astype(str)
         name = h["name"][:].astype(str)
+        rects = h["rects"][:].astype(np.float32)
     y = np.stack([S[..., 0].real, S[..., 0].imag, S[..., 1].real, S[..., 1].imag], axis=1)
-    out = Split(name, mask, y.astype(np.float32), f_all[band], meta)
+    out = Split(name, mask, y.astype(np.float32), f_all[band], meta, rects)
     if drop_bad:
         keep = meta["passive"] & ~meta["capped"]
         out = out.subset(np.flatnonzero(keep))
@@ -110,3 +112,68 @@ class Batcher:
                 m = torch.where(flip[:, None, None], m.flip(2), m)          # columns are x
                 w11 = torch.where(flip, torch.zeros_like(w11), w11)        # S11 is now S22: unknown
             yield self.inputs(m), y, w11
+
+
+# ---- option D: the cut list as a set of tokens ----
+
+HALF = 15.0                      # half the design area, mm
+FEED_W = 1.0                     # feed width, mm
+N_TOKEN_FEATURES = 11
+
+
+def rect_tokens(rects: torch.Tensor, n_rects: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    """Cuts (n, R, 4: cx, cy, w, h in mm) to tokens (n, R + 2, F) and a padding mask (n, R + 2).
+
+    Tokens 0 and 1 are the feeds at the left and right edges (x = -15 and +15 mm, 1 mm wide, zero
+    length); the rest are the cuts, clipped to the area. Features: the four edges and the centre
+    over 15 mm, the size over 30 mm, log size, and a cut/feed flag. True in the mask = padding.
+    """
+    n, R, _ = rects.shape
+    feeds = torch.tensor([[-HALF, 0.0, 0.0, FEED_W], [HALF, 0.0, 0.0, FEED_W]], device=rects.device)
+    r = torch.cat([feeds.expand(n, -1, -1), rects], dim=1)                   # (n, R + 2, 4)
+    x0 = (r[..., 0] - r[..., 2] / 2).clamp(-HALF, HALF)
+    x1 = (r[..., 0] + r[..., 2] / 2).clamp(-HALF, HALF)
+    y0 = (r[..., 1] - r[..., 3] / 2).clamp(-HALF, HALF)
+    y1 = (r[..., 1] + r[..., 3] / 2).clamp(-HALF, HALF)
+    w, h = x1 - x0, y1 - y0
+    logs = lambda v: torch.log(v.clamp(min=0.05) / 0.25) / torch.log(torch.tensor(120.0))
+    is_cut = torch.ones_like(x0)
+    is_cut[:, :2] = 0
+    tok = torch.stack([x0 / HALF, x1 / HALF, y0 / HALF, y1 / HALF, (x0 + x1) / (2 * HALF),
+                       (y0 + y1) / (2 * HALF), w / (2 * HALF), h / (2 * HALF), logs(w), logs(h), is_cut], dim=-1)
+    pad = torch.arange(R + 2, device=rects.device)[None, :] >= (n_rects[:, None] + 2)
+    return tok * (~pad)[..., None], pad
+
+
+class RectBatcher:
+    """Like Batcher, but yields the cut list as tokens: x = (tokens, padding mask).
+
+    The flips are sign changes: top-bottom cy -> -cy (a full sample); left-right cx -> -cx
+    (S11 becomes S22, so its loss weight is 0). The feed tokens are symmetric and stay.
+    """
+
+    def __init__(self, split: Split, device, p_yflip: float = 0.0, p_xflip: float = 0.0):
+        self.rects = torch.as_tensor(split.rects, device=device)
+        self.n_rects = torch.as_tensor(split.meta["n_rects"].astype(np.int64), device=device)
+        self.y = torch.as_tensor(split.y, device=device)
+        self.p_yflip, self.p_xflip = p_yflip, p_xflip
+        self.device = device
+
+    def __len__(self):
+        return len(self.y)
+
+    def batches(self, batch_size: int, shuffle: bool, gen: torch.Generator | None = None):
+        n = len(self.y)
+        order = torch.randperm(n, generator=gen, device="cpu") if shuffle else torch.arange(n)
+        for i in range(0, n, batch_size):
+            idx = order[i:i + batch_size].to(self.device)
+            r, y = self.rects[idx].clone(), self.y[idx]
+            w11 = torch.ones(len(idx), device=self.device)
+            if self.p_yflip > 0:
+                flip = torch.rand(len(idx), generator=gen).to(self.device) < self.p_yflip
+                r[..., 1] = torch.where(flip[:, None], -r[..., 1], r[..., 1])
+            if self.p_xflip > 0:
+                flip = torch.rand(len(idx), generator=gen).to(self.device) < self.p_xflip
+                r[..., 0] = torch.where(flip[:, None], -r[..., 0], r[..., 0])
+                w11 = torch.where(flip, torch.zeros_like(w11), w11)
+            yield rect_tokens(r, self.n_rects[idx]), y, w11
