@@ -38,6 +38,9 @@ $PY scripts/generate_layouts.py --n 50 --seed 1 --out layouts/some_set   # 1,000
 $PY scripts/ringdown_study.py layouts/some_set --out runs/some_study \
     --openems-bin ~/opt/openEMS-hip/bin/openEMS --end-criteria 1e-5
 
+# dataset runs: every layout of a set at production settings, resumes, writes summary.csv (pilot: 1,000 layouts, about 7 h)
+$PY scripts/run_set.py layouts/pilot --out runs/pilot --openems-bin ~/opt/openEMS-hip/bin/openEMS
+
 # mesh convergence: every layout at 0.25 mm and 0.125 mm, writes summary.csv (about 2.5 min per layout; resumes)
 $PY scripts/mesh_study.py layouts/mesh_study --out runs/mesh_study \
     --openems-bin ~/opt/openEMS-hip/bin/openEMS --end-criteria 1e-5
@@ -57,6 +60,7 @@ $PY scripts/mesh_study.py layouts/mesh_study --out runs/mesh_study \
   - Substrate loss: `tan_delta` 0.0037 is applied as a constant conductivity exact at 3 GHz. Conductors are lossless PEC.
 - `scripts/run_layout.py`: CLI around the model. With `--openems-bin` it writes `sim/model.xml` and runs that executable on it (this is how the GPU build is used), then post-processes with the bindings.
 - `scripts/ringdown_study.py`: runs a layout set via `run_layout.py` and recomputes S from port signals cut to 75% of the run (never before twice the excitation pulse) as a convergence check.
+- `scripts/run_set.py`: production runner for a layout set (GPU, `--exact-endcriteria`, -50 dB); logs failed, timestep-capped and non-passive runs (power sum above 1.01) and goes on. `layouts/pilot` is the M2 pilot set, 1,000 layouts, seed 3.
 - `scripts/mesh_study.py`: runs a layout set at the production 0.25 mm mesh and a 0.125 mm reference (`--feed-edge 0.5`), same energy stop, and records the complex S difference in 2 to 4 GHz (the mesh part of the label noise floor). `layouts/mesh_study` is 50 layouts from the current generator, seed 2.
 
 ## Gotchas
