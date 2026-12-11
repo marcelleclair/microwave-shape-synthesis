@@ -12,7 +12,7 @@ Ask the user before pushing or opening a pull request.
 
 - openEMS + Python bindings: `~/opt/openEMS/venv/bin/python` (CPU-only openEMS build in `~/opt/openEMS`). No scipy in this venv.
 - GPU openEMS (HIP backend, RX 9060 XT): `~/opt/openEMS-hip/bin/openEMS`. Built separately; see `docs/build-openems-hip.md`. The venv's bindings still link the CPU library, so GPU runs go through `--openems-bin` (below).
-- PyTorch (ROCm): `~/pytorch/.venv`.
+- PyTorch (ROCm): `~/pytorch/.venv` (has h5py and matplotlib). The `surrogate/` package and `scripts/train_surrogate.py` run here, not in the openEMS venv.
 
 There are no tests or linters. Scripts insert the repo root into `sys.path`, so run them from anywhere with the openEMS venv's python.
 
@@ -44,6 +44,9 @@ $PY scripts/run_set.py layouts/pilot --out runs/pilot --openems-bin ~/opt/openEM
 # pack a simulated set into one HDF5 file (plan's storage format; data/ is git-ignored)
 $PY scripts/pack_hdf5.py layouts/pilot runs/pilot --out data/pilot.h5
 
+# train the option A surrogate (PyTorch venv); about 15 min for the pilot on the GPU. Don't train while openEMS runs.
+~/pytorch/.venv/bin/python scripts/train_surrogate.py --data data/pilot.h5 --out runs/surrogate/a0
+
 # mesh convergence: every layout at 0.25 mm and 0.125 mm, writes summary.csv (about 2.5 min per layout; resumes)
 $PY scripts/mesh_study.py layouts/mesh_study --out runs/mesh_study \
     --openems-bin ~/opt/openEMS-hip/bin/openEMS --end-criteria 1e-5
@@ -66,6 +69,9 @@ $PY scripts/mesh_study.py layouts/mesh_study --out runs/mesh_study \
 - `scripts/run_set.py`: production runner for a layout set (GPU, `--exact-endcriteria`, -50 dB); logs failed, timestep-capped and non-passive runs (power sum above 1.01) and goes on. `layouts/pilot` is the M2 pilot set, 1,000 layouts, seed 3.
 - `scripts/pack_hdf5.py`: packs a set into HDF5: `name`, `rects` (n, 12, 4: cx, cy, w, h, zero-padded) with `n_rects`, `mask` (np.packbits of the 120 × 120 mask), `S` (complex64, n × 301 × 2: S11, S21; frequencies in `attrs["f_hz"]`) and `meta/*` (class, metal fraction, port gap, islands, timesteps, final energy, passive, capped, ...). File attrs hold the settings, solver version and a hash of the simulation code at pack time. Training should filter on `meta/passive` and `meta/capped`. `layouts/test` is the held-out test set (500 layouts, seed 4): never train or tune on it.
 - `scripts/mesh_study.py`: runs a layout set at the production 0.25 mm mesh and a 0.125 mm reference (`--feed-edge 0.5`), same energy stop, and records the complex S difference in 2 to 4 GHz (the mesh part of the label noise floor). `layouts/mesh_study` is 50 layouts from the current generator, seed 2.
+
+- `surrogate/`: the PyTorch surrogate. `data.py` loads packed sets (drops non-passive and capped runs), takes 101 points from 2 to 4 GHz as targets (Re/Im of S11, S21), adds two fixed input channels (port map, normalised x) and does the flips: top-bottom is a full sample; left-right swaps the ports, so S11 becomes the unsimulated S22 and only S21 is trained (S11 loss weight 0). `model.py` is option A (ResNet, 5 stride-2 stages to 4 × 4, MLP head, 7.5 M parameters). `metrics.py` has the loss (MSE + dB term floored at -40 dB + passivity penalty), the plan's metrics with the revised targets (mean 0.04, per-layout p95 0.15), breakdowns, and the nearest-neighbour baseline.
+- `scripts/train_surrogate.py`: trains option A with a fixed by-layout split (`--split-seed`), so ensemble members (`--seed`) and learning-curve runs (`--n-train`) share a validation set; scores the baseline on it; scores the test set only with `--test`.
 
 ## Gotchas
 
