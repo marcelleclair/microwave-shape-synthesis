@@ -57,6 +57,7 @@ def main():
     ap.add_argument("--p-xflip", type=float, default=0.25)
     ap.add_argument("--w-db", type=float, default=0.1)
     ap.add_argument("--w-pass", type=float, default=1.0)
+    ap.add_argument("--w-mag", type=float, default=0.0, help="weight of the |S| (linear) squared-error term")
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = ap.parse_args()
 
@@ -88,7 +89,7 @@ def main():
         model.train()
         parts = []
         for x, y, w11 in tb.batches(args.batch, True, gen):
-            loss, p = MT.loss_fn(model(x), y, w11, args.w_db, args.w_pass)
+            loss, p = MT.loss_fn(model(x), y, w11, args.w_db, args.w_pass, args.w_mag)
             opt.zero_grad(set_to_none=True)
             loss.backward()
             opt.step()

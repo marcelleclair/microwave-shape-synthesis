@@ -17,8 +17,12 @@ def _db(re, im):
     return 20 * torch.log10(mag.clamp(min=10 ** (DB_FLOOR / 20)))
 
 
-def loss_fn(pred, y, w11, w_db: float = 0.1, w_pass: float = 1.0):
-    """MSE on Re/Im, a small dB term (floored at -40 dB) and a passivity penalty.
+def loss_fn(pred, y, w11, w_db: float = 0.1, w_pass: float = 1.0, w_mag: float = 0.0):
+    """MSE on Re/Im, a small dB term (floored at -40 dB), a magnitude term and a passivity penalty.
+
+    The magnitude term is the squared error of |S11| and |S21| in linear units. MSE on Re/Im
+    alone pulls |S| towards zero wherever the phase is uncertain (opposite phases cancel);
+    unlike the dB term, its gradient stays bounded.
 
     w11 (n,) weights the S11 terms per sample (0 for left-right flipped copies).
     The passivity penalty applies to every sample: a left-right flipped copy's
@@ -31,10 +35,14 @@ def loss_fn(pred, y, w11, w_db: float = 0.1, w_pass: float = 1.0):
     dbp = torch.stack([_db(pred[:, 0], pred[:, 1]), _db(pred[:, 2], pred[:, 3])], dim=1)
     dbt = torch.stack([_db(y[:, 0], y[:, 1]), _db(y[:, 2], y[:, 3])], dim=1)
     db = (((dbp - dbt) / -DB_FLOOR) ** 2 * wp).sum() / (wp.sum() * n_f)
+    magp = torch.stack([torch.sqrt(pred[:, 0] ** 2 + pred[:, 1] ** 2 + 1e-8),
+                        torch.sqrt(pred[:, 2] ** 2 + pred[:, 3] ** 2 + 1e-8)], dim=1)
+    magt = torch.stack([torch.hypot(y[:, 0], y[:, 1]), torch.hypot(y[:, 2], y[:, 3])], dim=1)
+    mag = ((magp - magt) ** 2 * wp).sum() / (wp.sum() * n_f)
     pw = (pred ** 2).sum(dim=1)                                             # |S11|^2 + |S21|^2
     pas = torch.relu(pw - 1).pow(2).mean()
-    total = mse + w_db * db + w_pass * pas
-    return total, {"mse": mse.item(), "db": db.item(), "pass": pas.item()}
+    total = mse + w_db * db + w_mag * mag + w_pass * pas
+    return total, {"mse": mse.item(), "db": db.item(), "mag": mag.item(), "pass": pas.item()}
 
 
 def complex_err(pred: np.ndarray, y: np.ndarray) -> np.ndarray:
