@@ -37,6 +37,10 @@ $PY scripts/generate_layouts.py --n 50 --seed 1 --out layouts/some_set   # 1,000
 # simulate a set and measure ring-down (truncation sensitivity), writes summary.csv
 $PY scripts/ringdown_study.py layouts/some_set --out runs/some_study \
     --openems-bin ~/opt/openEMS-hip/bin/openEMS --end-criteria 1e-5
+
+# mesh convergence: every layout at 0.25 mm and 0.125 mm, writes summary.csv (about 2.5 min per layout; resumes)
+$PY scripts/mesh_study.py layouts/mesh_study --out runs/mesh_study \
+    --openems-bin ~/opt/openEMS-hip/bin/openEMS --end-criteria 1e-5
 ```
 
 `run_layout.py` writes `sparams.npz` (f, s11, s21, z_line, mask), `result.json` (timings, mesh, descriptors, settings) and `sparams.png` into `--out`; the openEMS working files go to `--out/sim`. `runs/` is git-ignored.
@@ -53,6 +57,7 @@ $PY scripts/ringdown_study.py layouts/some_set --out runs/some_study \
   - Substrate loss: `tan_delta` 0.0037 is applied as a constant conductivity exact at 3 GHz. Conductors are lossless PEC.
 - `scripts/run_layout.py`: CLI around the model. With `--openems-bin` it writes `sim/model.xml` and runs that executable on it (this is how the GPU build is used), then post-processes with the bindings.
 - `scripts/ringdown_study.py`: runs a layout set via `run_layout.py` and recomputes S from port signals cut to 75% of the run (never before twice the excitation pulse) as a convergence check.
+- `scripts/mesh_study.py`: runs a layout set at the production 0.25 mm mesh and a 0.125 mm reference (`--feed-edge 0.5`), same energy stop, and records the complex S difference in 2 to 4 GHz (the mesh part of the label noise floor). `layouts/mesh_study` is 50 layouts from the current generator, seed 2.
 
 ## Gotchas
 
