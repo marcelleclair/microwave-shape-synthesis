@@ -202,3 +202,81 @@ class SetTransformerD(nn.Module):
         q = self.seeds.expand(len(tok), -1, -1)
         z, _ = self.pool(q, h, h, key_padding_mask=pad, need_weights=False)
         return self.head(z.flatten(1)).view(-1, 4, self.n_freq)
+
+
+class FiLMLayer(nn.Module):
+    """Linear, LayerNorm, then a per-layout scale and shift from the latent, then ReLU.
+
+    The scale is 1 + tanh(g), bounded to 0..2: with an unbounded scale and no
+    normalisation the first version diverged at the learning-rate peak (loss 95 at
+    epoch 18) and collapsed to a constant prediction.
+    """
+
+    def __init__(self, c_in: int, c_out: int, latent: int):
+        super().__init__()
+        self.lin = nn.Linear(c_in, c_out)
+        self.norm = nn.LayerNorm(c_out, elementwise_affine=False)
+        self.film = nn.Linear(latent, 2 * c_out)
+        nn.init.zeros_(self.film.weight)               # starts as a plain MLP: scale 1, shift 0
+        nn.init.zeros_(self.film.bias)
+
+    def forward(self, h, z):
+        g, b = self.film(z).chunk(2, dim=-1)           # (n, 1, c_out) each
+        return torch.relu(self.norm(self.lin(h)) * (1 + torch.tanh(g)) + b)
+
+
+class CNNB(nn.Module):
+    """Option B: option A's encoder and a frequency-conditioned decoder.
+
+    The encoder (five stride-2 stages to 4 x 4, flattened, one linear layer) gives a
+    latent z per layout. The decoder maps one frequency at a time to Re/Im of S11 and
+    S21: f is normalised to u = (f - 3 GHz) / 1 GHz (-1..1 over the band) and encoded
+    as u plus sin/cos(pi 2^k u) for k = 0..n_oct-1 (the finest period is 2 GHz / 2^(n_oct-1),
+    62.5 MHz with n_oct 6); z enters every decoder layer by FiLM and also by
+    concatenation with the frequency features at the input.
+
+    forward(x) evaluates the decoder on the training grid f_hz and returns (n, 4, F)
+    like option A; at(x, f_hz) evaluates any grid (the encoder runs once per layout).
+    """
+
+    def __init__(self, n_freq: int = 101, f_hz=None, in_ch: int = 3, widths=(32, 64, 128, 256, 256),
+                 latent: int = 512, dec: int = 256, dec_layers: int = 4, n_oct: int = 6,
+                 dropout: float = 0.1, f0: float = 3e9, f_scale: float = 1e9):
+        super().__init__()
+        base = CNNA(n_freq=n_freq, in_ch=in_ch, widths=widths, head=latent, dropout=dropout)
+        self.encoder = base.encoder
+        self.to_latent = nn.Sequential(*list(base.head.children())[:-1],    # flatten, linear, ReLU, dropout
+                                       nn.LayerNorm(latent))
+        if f_hz is None:
+            f_hz = torch.linspace(2e9, 4e9, n_freq)
+        self.register_buffer("f_hz", torch.as_tensor(f_hz, dtype=torch.float32))
+        self.register_buffer("octaves", torch.pi * 2.0 ** torch.arange(n_oct, dtype=torch.float32))
+        self.f0, self.f_scale = f0, f_scale
+        c_f = 1 + 2 * n_oct
+        self.layers = nn.ModuleList([FiLMLayer(c_f + latent, dec, latent)] +
+                                    [FiLMLayer(dec, dec, latent) for _ in range(dec_layers - 1)])
+        self.out = nn.Linear(dec, 4)
+        self.n_freq = n_freq
+
+    def freq_features(self, f_hz: torch.Tensor) -> torch.Tensor:
+        u = ((f_hz - self.f0) / self.f_scale)[:, None]                       # (F, 1)
+        a = u * self.octaves                                                 # (F, n_oct)
+        return torch.cat([u, torch.sin(a), torch.cos(a)], dim=1)             # (F, 1 + 2 n_oct)
+
+    def encode(self, x):
+        return self.to_latent(self.encoder(x))                               # (n, latent)
+
+    def decode(self, z, f_hz):
+        n, F = len(z), len(f_hz)
+        ff = self.freq_features(f_hz.to(z.device, torch.float32))
+        zz = z[:, None, :]                                                   # (n, 1, latent)
+        h = torch.cat([ff.expand(n, -1, -1), zz.expand(-1, F, -1)], dim=-1)  # (n, F, c_f + latent)
+        for layer in self.layers:
+            h = layer(h, zz)
+        return self.out(h).transpose(1, 2)                                   # (n, 4, F)
+
+    def at(self, x, f_hz):
+        return self.decode(self.encode(x), torch.as_tensor(f_hz))
+
+    def forward(self, x):
+        return self.decode(self.encode(x), self.f_hz)

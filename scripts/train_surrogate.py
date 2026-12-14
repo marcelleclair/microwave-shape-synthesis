@@ -27,9 +27,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from surrogate import data as D                   # noqa: E402
 from surrogate import metrics as MT               # noqa: E402
-from surrogate.model import CNNA, CNNA8, SetTransformerD   # noqa: E402
+from surrogate.model import CNNA, CNNA8, CNNB, SetTransformerD   # noqa: E402
 
-ARCHS = {"A": (CNNA, D.Batcher), "A8": (CNNA8, D.Batcher), "D": (SetTransformerD, D.RectBatcher)}
+ARCHS = {"A": (CNNA, D.Batcher), "A8": (CNNA8, D.Batcher), "B": (CNNB, D.Batcher), "D": (SetTransformerD, D.RectBatcher)}
 
 
 @torch.no_grad()
@@ -43,7 +43,8 @@ def main():
     ap.add_argument("--data", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--arch", choices=list(ARCHS), default="A",
-                    help="A: CNN on the mask; A8: CNN to 8 x 8 with skips; D: set transformer on the cuts")
+                    help="A: CNN on the mask; A8: CNN to 8 x 8 with skips; B: CNN + frequency-conditioned decoder; "
+                         "D: set transformer on the cuts")
     ap.add_argument("--test", default=None, help="packed held-out test set, scored once at the end")
     ap.add_argument("--val-frac", type=float, default=0.1)
     ap.add_argument("--split-seed", type=int, default=0)
@@ -77,7 +78,8 @@ def main():
     net, batcher = ARCHS[args.arch]
     tb = batcher(train, dev, args.p_yflip, args.p_xflip)
     vb = batcher(val, dev)
-    model = net(n_freq=len(full.f)).to(dev)
+    kw = {"f_hz": full.f} if args.arch == "B" else {}
+    model = net(n_freq=len(full.f), **kw).to(dev)
     n_par = sum(p.numel() for p in model.parameters())
     print(f"model: {n_par / 1e6:.2f} M parameters on {dev}")
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.wd)
