@@ -1,0 +1,40 @@
+{
+ "name": "L_c2_cy_p3",
+ "cut": 1,
+ "param": "cy",
+ "step": 3,
+ "step_mm": 1.0,
+ "cuts": [
+  {
+   "cx": -5.125,
+   "cy": 5.5,
+   "w": 10.25,
+   "h": 5.5
+  },
+  {
+   "cx": -1.75,
+   "cy": -1.0,
+   "w": 7.0,
+   "h": 10.5
+  },
+  {
+   "cx": 5.25,
+   "cy": 6.25,
+   "w": 5.5,
+   "h": 5.0
+  },
+  {
+   "cx": 7.125,
+   "cy": -4.75,
+   "w": 7.25,
+   "h": 6.5
+  }
+ ],
+ "class": "connected",
+ "descriptors": {
+  "metal_fraction": 0.7815277777777778,
+  "port_connected": true,
+  "port_gap_mm": 0.0,
+  "n_islands": 1
+ }
+}

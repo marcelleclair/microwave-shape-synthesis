@@ -1,0 +1,22 @@
+{
+ "name": "L_h_m4",
+ "cut": 0,
+ "param": "h",
+ "step": -4,
+ "step_mm": 1.5,
+ "cuts": [
+  {
+   "cx": 0.0,
+   "cy": 0.0,
+   "w": 15.0,
+   "h": 9.0
+  }
+ ],
+ "class": "connected",
+ "descriptors": {
+  "metal_fraction": 0.85,
+  "port_connected": true,
+  "port_gap_mm": 0.0,
+  "n_islands": 1
+ }
+}

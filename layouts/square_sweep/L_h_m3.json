@@ -1,0 +1,22 @@
+{
+ "name": "L_h_m3",
+ "cut": 0,
+ "param": "h",
+ "step": -3,
+ "step_mm": 1.5,
+ "cuts": [
+  {
+   "cx": 0.0,
+   "cy": 0.0,
+   "w": 15.0,
+   "h": 10.5
+  }
+ ],
+ "class": "connected",
+ "descriptors": {
+  "metal_fraction": 0.825,
+  "port_connected": true,
+  "port_gap_mm": 0.0,
+  "n_islands": 1
+ }
+}

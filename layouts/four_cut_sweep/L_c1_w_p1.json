@@ -1,0 +1,40 @@
+{
+ "name": "L_c1_w_p1",
+ "cut": 0,
+ "param": "w",
+ "step": 1,
+ "step_mm": 1.0,
+ "cuts": [
+  {
+   "cx": -5.125,
+   "cy": 5.5,
+   "w": 11.25,
+   "h": 5.5
+  },
+  {
+   "cx": -1.75,
+   "cy": -4.0,
+   "w": 7.0,
+   "h": 10.5
+  },
+  {
+   "cx": 5.25,
+   "cy": 6.25,
+   "w": 5.5,
+   "h": 5.0
+  },
+  {
+   "cx": 7.125,
+   "cy": -4.75,
+   "w": 7.25,
+   "h": 6.5
+  }
+ ],
+ "class": "connected",
+ "descriptors": {
+  "metal_fraction": 0.7666666666666667,
+  "port_connected": true,
+  "port_gap_mm": 0.0,
+  "n_islands": 1
+ }
+}

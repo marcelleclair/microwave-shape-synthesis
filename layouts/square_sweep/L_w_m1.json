@@ -1,0 +1,22 @@
+{
+ "name": "L_w_m1",
+ "cut": 0,
+ "param": "w",
+ "step": -1,
+ "step_mm": 1.5,
+ "cuts": [
+  {
+   "cx": 0.0,
+   "cy": 0.0,
+   "w": 13.5,
+   "h": 15.0
+  }
+ ],
+ "class": "connected",
+ "descriptors": {
+  "metal_fraction": 0.775,
+  "port_connected": true,
+  "port_gap_mm": 0.0,
+  "n_islands": 1
+ }
+}

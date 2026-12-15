@@ -1,0 +1,22 @@
+{
+ "name": "L_cy_m4",
+ "cut": 0,
+ "param": "cy",
+ "step": -4,
+ "step_mm": 1.5,
+ "cuts": [
+  {
+   "cx": 0.0,
+   "cy": -6.0,
+   "w": 15.0,
+   "h": 15.0
+  }
+ ],
+ "class": "connected",
+ "descriptors": {
+  "metal_fraction": 0.75,
+  "port_connected": true,
+  "port_gap_mm": 0.0,
+  "n_islands": 1
+ }
+}

@@ -1,0 +1,22 @@
+{
+ "name": "L_w_p3",
+ "cut": 0,
+ "param": "w",
+ "step": 3,
+ "step_mm": 1.5,
+ "cuts": [
+  {
+   "cx": 0.0,
+   "cy": 0.0,
+   "w": 19.5,
+   "h": 15.0
+  }
+ ],
+ "class": "connected",
+ "descriptors": {
+  "metal_fraction": 0.675,
+  "port_connected": true,
+  "port_gap_mm": 0.0,
+  "n_islands": 1
+ }
+}

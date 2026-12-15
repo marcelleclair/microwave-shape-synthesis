@@ -50,6 +50,11 @@ $PY scripts/pack_hdf5.py layouts/pilot runs/pilot --out data/pilot.h5
 # mesh convergence: every layout at 0.25 mm and 0.125 mm, writes summary.csv (about 2.5 min per layout; resumes)
 $PY scripts/mesh_study.py layouts/mesh_study --out runs/mesh_study \
     --openems-bin ~/opt/openEMS-hip/bin/openEMS --end-criteria 1e-5
+
+# parameter sweep: move each cut's cx, cy, w, h alone by +-1..4 steps from a base layout, plot |S21| per parameter
+$PY scripts/make_param_sweep.py --random 4 --seed 0 --step 1 --out layouts/four_cut_sweep   # or --cuts "cx,cy,w,h;..."
+$PY scripts/run_set.py layouts/four_cut_sweep --out runs/four_cut_sweep --openems-bin ~/opt/openEMS-hip/bin/openEMS   # 129 layouts, about 1 h
+$PY scripts/plot_param_sweep.py layouts/four_cut_sweep runs/four_cut_sweep
 ```
 
 `run_layout.py` writes `sparams.npz` (f, s11, s21, z_line, mask), `result.json` (timings, mesh, descriptors, settings) and `sparams.png` into `--out`; the openEMS working files go to `--out/sim`. `runs/` is git-ignored.
