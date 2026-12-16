@@ -1,0 +1,38 @@
+{
+ "name": "L00922",
+ "cuts": [
+  {
+   "cx": 4.875,
+   "cy": 6.75,
+   "w": 20.25,
+   "h": 9.0
+  },
+  {
+   "cx": -1.25,
+   "cy": -1.75,
+   "w": 24.0,
+   "h": 19.0
+  },
+  {
+   "cx": 14.25,
+   "cy": 1.375,
+   "w": 1.5,
+   "h": 1.25
+  },
+  {
+   "cx": 7.625,
+   "cy": 5.0,
+   "w": 0.75,
+   "h": 14.0
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.38590277777777776,
+  "port_connected": true,
+  "port_gap_mm": 0.0,
+  "n_islands": 1
+ },
+ "bin": 0,
+ "class": "connected",
+ "mask_key": "2e1874d314581efc3a1ae1e58f2a7fb60fc1f20d"
+}

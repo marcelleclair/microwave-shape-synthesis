@@ -1,0 +1,38 @@
+{
+ "name": "L00624",
+ "cuts": [
+  {
+   "cx": 1.875,
+   "cy": -3.625,
+   "w": 25.75,
+   "h": 22.75
+  },
+  {
+   "cx": -14.0,
+   "cy": 14.5,
+   "w": 2.0,
+   "h": 1.0
+  },
+  {
+   "cx": 6.375,
+   "cy": 13.5,
+   "w": 1.75,
+   "h": 0.5
+  },
+  {
+   "cx": 7.125,
+   "cy": 5.5,
+   "w": 15.75,
+   "h": 6.0
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.33131944444444444,
+  "port_connected": false,
+  "port_gap_mm": null,
+  "n_islands": 2
+ },
+ "bin": 0,
+ "class": "isolated",
+ "mask_key": "6f390d16febd1f99960a0ff47f9f54cb70afb516"
+}

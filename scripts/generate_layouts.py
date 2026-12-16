@@ -27,10 +27,14 @@ def main():
                     help="widest gap a coupled layout may cross between the feeds")
     ap.add_argument("--p-slot", type=float, default=0.4,
                     help="probability that a cut is a thin slot instead of a block")
+    ap.add_argument("--n-cuts", type=int, default=None,
+                    help="exactly this many cuts in every layout, none redundant (default: 1 to 12)")
+    ap.add_argument("--max-tries", type=int, default=500_000, help="give up filling the quotas after this many draws")
     args = ap.parse_args()
     layouts, report = G.sample(args.n, args.seed, frac_min=args.frac_min,
                                shares=tuple(args.shares), coupled_max_mm=args.coupled_max_mm,
-                               p_slot=args.p_slot)
+                               p_slot=args.p_slot, n_cuts=args.n_cuts,
+                               max_tries=args.max_tries)
     G.write(layouts, report, args.out)
     print(json.dumps(report, indent=2))
 

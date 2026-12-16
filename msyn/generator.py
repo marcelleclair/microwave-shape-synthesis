@@ -41,8 +41,8 @@ def _log_uniform(rng, lo, hi, size=None):
     return np.exp(rng.uniform(np.log(lo), np.log(hi), size=size))
 
 
-def random_cuts(rng: np.random.Generator, p_slot: float = 0.4) -> list[L.Cut]:
-    n = rng.choice(np.arange(1, 13), p=N_WEIGHTS / N_WEIGHTS.sum())
+def random_cuts(rng: np.random.Generator, p_slot: float = 0.4, n_cuts: int | None = None) -> list[L.Cut]:
+    n = n_cuts or rng.choice(np.arange(1, 13), p=N_WEIGHTS / N_WEIGHTS.sum())
     cuts = []
     for _ in range(n):
         c = rng.uniform(L.X0, -L.X0, size=2)
@@ -59,6 +59,11 @@ def random_cuts(rng: np.random.Generator, p_slot: float = 0.4) -> list[L.Cut]:
         cx, cy = L.X0 + (lo + hi) * L.PITCH / 2
         cuts.append(L.Cut(float(cx), float(cy), float(w), float(h)))
     return cuts
+
+
+def all_cuts_count(cuts: list[L.Cut], mask: np.ndarray) -> bool:
+    """True if every cut removes metal that no other cut removes, so none is redundant."""
+    return all((L.rasterize(cuts[:i] + cuts[i + 1:]) != mask).any() for i in range(len(cuts)))
 
 
 def mask_key(mask: np.ndarray) -> str:
@@ -86,10 +91,11 @@ def _split(total: int, shares: tuple[float, ...]) -> list[int]:
 def sample(n: int, seed: int, n_bins: int = 8, frac_min: float = 0.2,
            shares: tuple[float, float, float] = (0.6, 0.3, 0.1),
            coupled_max_mm: float = 1.0, p_slot: float = 0.4,
-           max_tries: int = 500_000) -> tuple[list[dict], dict]:
+           max_tries: int = 500_000, n_cuts: int | None = None) -> tuple[list[dict], dict]:
     """Draw n layouts filling the metal-fraction and connectivity quotas.
 
     shares: fractions of (connected, coupled, isolated) layouts in every bin.
+    n_cuts: give every layout exactly this many cuts, none of them redundant.
     Returns (layouts, report). Each layout is a dict with its cuts and descriptors.
     """
     rng = np.random.default_rng(seed)
@@ -103,7 +109,7 @@ def sample(n: int, seed: int, n_bins: int = 8, frac_min: float = 0.2,
     seen, layouts, tries = set(), [], 0
     while sum(quota.values()) > 0 and tries < max_tries:
         tries += 1
-        cuts = random_cuts(rng, p_slot)
+        cuts = random_cuts(rng, p_slot, n_cuts)
         mask = L.rasterize(cuts)
         f = float(mask.mean())
         if f < frac_min:
@@ -116,7 +122,7 @@ def sample(n: int, seed: int, n_bins: int = 8, frac_min: float = 0.2,
         if quota[slot] <= 0:
             continue
         key = mask_key(mask)
-        if key in seen:
+        if key in seen or (n_cuts and not all_cuts_count(cuts, mask)):
             continue
         seen.add(key)
         quota[slot] -= 1
@@ -124,7 +130,7 @@ def sample(n: int, seed: int, n_bins: int = 8, frac_min: float = 0.2,
                         "bin": b, "class": slot[1], "mask_key": key})
     report = {"seed": seed, "tries": tries, "accepted": len(layouts),
               "settings": {"n_bins": n_bins, "frac_min": frac_min, "shares": list(shares),
-                           "coupled_max_mm": coupled_max_mm, "p_slot": p_slot},
+                           "coupled_max_mm": coupled_max_mm, "p_slot": p_slot, "n_cuts": n_cuts},
               "unfilled": {f"bin{b}_{c}": int(q) for (b, c), q in quota.items() if q > 0},
               "bin_edges": edges.tolist()}
     return layouts, report

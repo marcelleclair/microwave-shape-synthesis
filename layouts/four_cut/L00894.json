@@ -1,0 +1,38 @@
+{
+ "name": "L00894",
+ "cuts": [
+  {
+   "cx": 13.5,
+   "cy": 11.875,
+   "w": 3.0,
+   "h": 0.25
+  },
+  {
+   "cx": 0.0,
+   "cy": -1.0,
+   "w": 20.5,
+   "h": 28.0
+  },
+  {
+   "cx": 11.625,
+   "cy": 10.375,
+   "w": 1.25,
+   "h": 9.25
+  },
+  {
+   "cx": 13.0,
+   "cy": -10.375,
+   "w": 0.5,
+   "h": 5.25
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.34569444444444447,
+  "port_connected": true,
+  "port_gap_mm": 0.0,
+  "n_islands": 2
+ },
+ "bin": 0,
+ "class": "connected",
+ "mask_key": "12f9d36ec694e6d999ac3b23fd473da9e0b1e735"
+}

@@ -1,0 +1,38 @@
+{
+ "name": "L00610",
+ "cuts": [
+  {
+   "cx": 1.375,
+   "cy": 7.125,
+   "w": 22.25,
+   "h": 15.75
+  },
+  {
+   "cx": 7.75,
+   "cy": 5.375,
+   "w": 0.5,
+   "h": 19.25
+  },
+  {
+   "cx": 5.25,
+   "cy": -12.5,
+   "w": 1.0,
+   "h": 5.0
+  },
+  {
+   "cx": 7.375,
+   "cy": -13.25,
+   "w": 15.25,
+   "h": 0.5
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.5952083333333333,
+  "port_connected": true,
+  "port_gap_mm": 0.0,
+  "n_islands": 2
+ },
+ "bin": 3,
+ "class": "connected",
+ "mask_key": "095edf6093a633db34bd84ce1429e64e7ab6d07b"
+}

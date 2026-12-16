@@ -1,0 +1,38 @@
+{
+ "name": "L00169",
+ "cuts": [
+  {
+   "cx": -7.0,
+   "cy": -9.875,
+   "w": 12.0,
+   "h": 10.25
+  },
+  {
+   "cx": 6.75,
+   "cy": 6.125,
+   "w": 1.0,
+   "h": 6.75
+  },
+  {
+   "cx": 12.75,
+   "cy": -9.375,
+   "w": 1.0,
+   "h": 0.75
+  },
+  {
+   "cx": -8.5,
+   "cy": 10.5,
+   "w": 13.0,
+   "h": 1.0
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.8405555555555555,
+  "port_connected": true,
+  "port_gap_mm": 0.0,
+  "n_islands": 1
+ },
+ "bin": 6,
+ "class": "connected",
+ "mask_key": "00b60b66bb7c3c1dbcfe0e3a0d7ae029f94184a9"
+}

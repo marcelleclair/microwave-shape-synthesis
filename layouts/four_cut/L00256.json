@@ -1,0 +1,38 @@
+{
+ "name": "L00256",
+ "cuts": [
+  {
+   "cx": 11.25,
+   "cy": -6.25,
+   "w": 1.0,
+   "h": 16.5
+  },
+  {
+   "cx": 1.375,
+   "cy": -5.375,
+   "w": 22.25,
+   "h": 7.75
+  },
+  {
+   "cx": 3.5,
+   "cy": 4.5,
+   "w": 8.5,
+   "h": 16.5
+  },
+  {
+   "cx": -14.0,
+   "cy": -14.75,
+   "w": 2.0,
+   "h": 0.5
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.6629861111111112,
+  "port_connected": true,
+  "port_gap_mm": 0.0,
+  "n_islands": 1
+ },
+ "bin": 4,
+ "class": "connected",
+ "mask_key": "49c639fda2a9c3de6fa55d31e117821d41e0828c"
+}
