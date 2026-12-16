@@ -81,10 +81,25 @@ def fixed_channels() -> np.ndarray:
     return np.stack([port, x])
 
 
-class Batcher:
-    """Holds a split on the device and yields augmented batches."""
+CLASSES = ("connected", "coupled", "isolated")
+N_CONN = len(CLASSES) + 1
 
-    def __init__(self, split: Split, device, p_yflip: float = 0.0, p_xflip: float = 0.0):
+
+def conn_features(split: Split) -> np.ndarray:
+    """(n, N_CONN) connectivity inputs: one-hot class, then the narrowest port-to-port gap in mm
+    (0 if connected, 2 if isolated: no gap up to 1 mm joins the feeds). Both flips keep them."""
+    onehot = np.stack([split.meta["class"] == c for c in CLASSES], axis=1)
+    assert onehot.any(1).all(), "unknown connectivity class"
+    gap = np.nan_to_num(split.meta["port_gap_mm"], nan=2.0)
+    return np.concatenate([onehot, gap[:, None]], axis=1).astype(np.float32)
+
+
+class Batcher:
+    """Holds a split on the device and yields augmented batches. With conn, the layout's
+    connectivity features are added as N_CONN constant input channels."""
+
+    def __init__(self, split: Split, device, p_yflip: float = 0.0, p_xflip: float = 0.0, conn: bool = False):
+        self.conn = torch.as_tensor(conn_features(split), device=device) if conn else None
         self.mask = torch.as_tensor(split.mask, dtype=torch.float32, device=device)
         self.y = torch.as_tensor(split.y, device=device)
         self.fixed = torch.as_tensor(fixed_channels(), device=device)
@@ -94,8 +109,11 @@ class Batcher:
     def __len__(self):
         return len(self.y)
 
-    def inputs(self, mask: torch.Tensor) -> torch.Tensor:
-        return torch.cat([mask[:, None], self.fixed.expand(len(mask), -1, -1, -1)], dim=1)
+    def inputs(self, mask: torch.Tensor, idx: torch.Tensor) -> torch.Tensor:
+        parts = [mask[:, None], self.fixed.expand(len(mask), -1, -1, -1)]
+        if self.conn is not None:
+            parts.append(self.conn[idx][:, :, None, None].expand(-1, -1, N, N))
+        return torch.cat(parts, dim=1)
 
     def batches(self, batch_size: int, shuffle: bool, gen: torch.Generator | None = None):
         n = len(self.y)
@@ -111,7 +129,7 @@ class Batcher:
                 flip = torch.rand(len(idx), generator=gen).to(self.device) < self.p_xflip
                 m = torch.where(flip[:, None, None], m.flip(2), m)          # columns are x
                 w11 = torch.where(flip, torch.zeros_like(w11), w11)        # S11 is now S22: unknown
-            yield self.inputs(m), y, w11
+            yield self.inputs(m, idx), y, w11
 
 
 # ---- option D: the cut list as a set of tokens ----

@@ -26,7 +26,7 @@ class Block(nn.Module):
 
 class CNNA(nn.Module):
     def __init__(self, n_freq: int = 101, in_ch: int = 3, widths=(32, 64, 128, 256, 256),
-                 head: int = 512, dropout: float = 0.1):
+                 head: int = 512, dropout: float = 0.1, n_out: int = 4):
         super().__init__()
         layers = [nn.Conv2d(in_ch, widths[0], 3, 1, 1, bias=False), nn.BatchNorm2d(widths[0]),
                   nn.ReLU(inplace=True)]
@@ -39,11 +39,11 @@ class CNNA(nn.Module):
         for _ in widths:
             side = (side + 1) // 2                     # 120 -> 60 -> 30 -> 15 -> 8 -> 4
         self.head = nn.Sequential(nn.Flatten(), nn.Linear(c * side * side, head), nn.ReLU(inplace=True),
-                                  nn.Dropout(dropout), nn.Linear(head, 4 * n_freq))
-        self.n_freq = n_freq
+                                  nn.Dropout(dropout), nn.Linear(head, n_out * n_freq))
+        self.n_freq, self.n_out = n_freq, n_out
 
     def forward(self, x):
-        return self.head(self.encoder(x)).view(-1, 4, self.n_freq)
+        return self.head(self.encoder(x)).view(-1, self.n_out, self.n_freq)
 
 
 class PoleResidueHead(nn.Module):
