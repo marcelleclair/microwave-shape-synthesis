@@ -3,6 +3,7 @@ each cut, with a to-scale drawing of the layout and the cut at every value on th
 
 Usage: python scripts/plot_param_sweep.py layouts/four_cut_sweep runs/four_cut_sweep
 Writes s21_<param>.png (one cut) or s21_c<cut>_<param>.png into the run folder.
+With several cuts, s21_grid.png tiles all figures (a row per cut, a column per parameter).
 --layout-only draws just the base layout (base.png), before any simulation.
 """
 import argparse
@@ -125,6 +126,9 @@ def main():
         fig.tight_layout()
         fig.savefig(run / (f"s21_c{i + 1}_{p}.png" if many else f"s21_{p}.png"))
         plt.close(fig)
+    if many:                                              # all figures in one: a row per cut, a column per parameter
+        rows = [np.hstack([plt.imread(run / f"s21_c{i + 1}_{p}.png") for p in NAMES]) for i in range(len(base))]
+        plt.imsave(run / "s21_grid.png", np.vstack(rows))
     print(f"{len(groups)} figures in {run}; lowest |S21| {low:.1f} dB, axis floor {lo:g} dB")
 
 
