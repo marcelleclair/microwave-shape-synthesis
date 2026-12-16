@@ -21,6 +21,8 @@ import h5py
 import numpy as np
 import torch
 
+from msyn.layout import feed_metal
+
 N = 120
 F_BAND = (2e9, 4e9)
 F_STEP = 2                       # every second 10 MHz point: 101 points
@@ -96,11 +98,17 @@ def conn_features(split: Split) -> np.ndarray:
 
 class Batcher:
     """Holds a split on the device and yields augmented batches. With conn, the layout's
-    connectivity features are added as N_CONN constant input channels."""
+    connectivity features are added as N_CONN constant input channels. With feed_map, two more
+    channels mark the metal joined to port 1 and to port 2; a left-right flip swaps them."""
 
-    def __init__(self, split: Split, device, p_yflip: float = 0.0, p_xflip: float = 0.0, conn: bool = False):
+    def __init__(self, split: Split, device, p_yflip: float = 0.0, p_xflip: float = 0.0, conn: bool = False,
+                 feed_map: bool = False):
         self.conn = torch.as_tensor(conn_features(split), device=device) if conn else None
-        self.mask = torch.as_tensor(split.mask, dtype=torch.float32, device=device)
+        maps = split.mask[:, None]                                          # (n, 1 or 3, 120, 120)
+        if feed_map:
+            maps = np.concatenate([maps, np.stack([feed_metal(m) for m in split.mask])], axis=1)
+        self.maps = torch.as_tensor(maps, dtype=torch.float32, device=device)
+        self.xflip_order = [0, 2, 1] if feed_map else [0]
         self.y = torch.as_tensor(split.y, device=device)
         self.fixed = torch.as_tensor(fixed_channels(), device=device)
         self.p_yflip, self.p_xflip = p_yflip, p_xflip
@@ -109,8 +117,8 @@ class Batcher:
     def __len__(self):
         return len(self.y)
 
-    def inputs(self, mask: torch.Tensor, idx: torch.Tensor) -> torch.Tensor:
-        parts = [mask[:, None], self.fixed.expand(len(mask), -1, -1, -1)]
+    def inputs(self, maps: torch.Tensor, idx: torch.Tensor) -> torch.Tensor:
+        parts = [maps, self.fixed.expand(len(maps), -1, -1, -1)]
         if self.conn is not None:
             parts.append(self.conn[idx][:, :, None, None].expand(-1, -1, N, N))
         return torch.cat(parts, dim=1)
@@ -120,14 +128,14 @@ class Batcher:
         order = torch.randperm(n, generator=gen, device="cpu") if shuffle else torch.arange(n)
         for i in range(0, n, batch_size):
             idx = order[i:i + batch_size].to(self.device)
-            m, y = self.mask[idx], self.y[idx]
+            m, y = self.maps[idx], self.y[idx]
             w11 = torch.ones(len(idx), device=self.device)
             if self.p_yflip > 0:
                 flip = torch.rand(len(idx), generator=gen).to(self.device) < self.p_yflip
-                m = torch.where(flip[:, None, None], m.flip(1), m)          # rows are y
+                m = torch.where(flip[:, None, None, None], m.flip(2), m)    # rows are y
             if self.p_xflip > 0:
                 flip = torch.rand(len(idx), generator=gen).to(self.device) < self.p_xflip
-                m = torch.where(flip[:, None, None], m.flip(2), m)          # columns are x
+                m = torch.where(flip[:, None, None, None], m.flip(3)[:, self.xflip_order], m)   # columns are x
                 w11 = torch.where(flip, torch.zeros_like(w11), w11)        # S11 is now S22: unknown
             yield self.inputs(m, idx), y, w11
 

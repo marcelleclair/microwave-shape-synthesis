@@ -62,6 +62,8 @@ def main():
     ap.add_argument("--n-train", type=int, default=None, help="use only this many training layouts (drawn by --seed)")
     ap.add_argument("--conn", action="store_true",
                     help="also give the network the connectivity class and narrowest port gap")
+    ap.add_argument("--feed-map", action="store_true",
+                    help="also give the network maps of the metal joined to port 1 and to port 2")
     ap.add_argument("--epochs", type=int, default=300)
     ap.add_argument("--batch", type=int, default=32)
     ap.add_argument("--lr", type=float, default=1e-3)
@@ -81,9 +83,10 @@ def main():
     train, val = full.subset(tr_idx), full.subset(va_idx)
     t_tr, t_va = s21_db(train.y, args.floor), s21_db(val.y, args.floor)
     cls = val.meta["class"]
-    tb, vb = D.Batcher(train, dev, 0.5, 0.5, args.conn), D.Batcher(val, dev, conn=args.conn)
+    extra = {"conn": args.conn, "feed_map": args.feed_map}
+    tb, vb = D.Batcher(train, dev, 0.5, 0.5, **extra), D.Batcher(val, dev, **extra)
     tb.y = torch.as_tensor((t_tr + 20) / SCALE, dtype=torch.float32, device=dev)
-    model = CNNA(n_freq=len(full.f), in_ch=3 + D.N_CONN * args.conn, n_out=1).to(dev)
+    model = CNNA(n_freq=len(full.f), in_ch=3 + D.N_CONN * args.conn + 2 * args.feed_map, n_out=1).to(dev)
     print(f"{len(train)} train, {len(val)} val; {sum(p.numel() for p in model.parameters()) / 1e6:.2f} M parameters on {dev}")
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.wd)
     steps = args.epochs * ((len(tb) + args.batch - 1) // args.batch)
@@ -115,7 +118,7 @@ def main():
         w.writerows(hist)
 
     model.load_state_dict(torch.load(out / "model.pt", map_location=dev, weights_only=False)["model"])
-    pv, pt = to_db(predict(model, vb)), to_db(predict(model, D.Batcher(train, dev, conn=args.conn)))
+    pv, pt = to_db(predict(model, vb)), to_db(predict(model, D.Batcher(train, dev, **extra)))
     res = {"args": vars(args), "best_epoch": best[1],
            "train": score(pt, t_tr, train.meta["class"]), "val": score(pv, t_va, cls),
            "median_spectrum": score(np.broadcast_to(np.median(t_tr, axis=0), t_va.shape), t_va, cls),

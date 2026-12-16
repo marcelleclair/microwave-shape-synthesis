@@ -121,6 +121,16 @@ def _feeds_joined(padded: np.ndarray, port_halfwidth_px: int) -> bool:
     return bool(labels[rows, 0][0] == labels[rows, -1][0])
 
 
+def feed_metal(mask: np.ndarray, port_halfwidth_px: int = 2) -> np.ndarray:
+    """(2, N, N) uint8 maps of the metal joined to feed 1 (left) and to feed 2 (right).
+
+    The two maps are equal when a metal path joins the feeds. Metal in neither is floating."""
+    labels, _ = label_islands(_with_feeds(mask, port_halfwidth_px))
+    mid = N // 2
+    inner = labels[:, 1:-1]
+    return np.stack([inner == labels[mid, 0], inner == labels[mid, -1]]).astype(np.uint8)
+
+
 def _gap_bridges(m: np.ndarray, g: int, min_facing: int) -> np.ndarray:
     """Empty pixels lying in a gap of at most g pixels between metal on their left
     and right, in runs at least min_facing pixels long along the gap.
