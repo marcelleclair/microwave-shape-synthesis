@@ -47,6 +47,9 @@ $PY scripts/pack_hdf5.py layouts/pilot runs/pilot --out data/pilot.h5
 # train the option A surrogate (PyTorch venv); about 15 min for the pilot on the GPU. Don't train while openEMS runs.
 ~/pytorch/.venv/bin/python scripts/train_surrogate.py --data data/pilot.h5 --out runs/surrogate/a0
 
+# predicted vs simulated |S21| of a train_s21db.py run, 12 validation layouts from best to worst (PyTorch venv)
+~/pytorch/.venv/bin/python scripts/plot_s21db_pred.py runs/surrogate/c2_map_s0 --data data/two_cut.h5
+
 # mesh convergence: every layout at 0.25 mm and 0.125 mm, writes summary.csv (about 2.5 min per layout; resumes)
 $PY scripts/mesh_study.py layouts/mesh_study --out runs/mesh_study \
     --openems-bin ~/opt/openEMS-hip/bin/openEMS --end-criteria 1e-5
