@@ -176,9 +176,11 @@ class RectBatcher:
 
     The flips are sign changes: top-bottom cy -> -cy (a full sample); left-right cx -> -cx
     (S11 becomes S22, so its loss weight is 0). The feed tokens are symmetric and stay.
+    With conn, every token also carries the layout's N_CONN connectivity features.
     """
 
-    def __init__(self, split: Split, device, p_yflip: float = 0.0, p_xflip: float = 0.0):
+    def __init__(self, split: Split, device, p_yflip: float = 0.0, p_xflip: float = 0.0, conn: bool = False):
+        self.conn = torch.as_tensor(conn_features(split), device=device) if conn else None
         self.rects = torch.as_tensor(split.rects, device=device)
         self.n_rects = torch.as_tensor(split.meta["n_rects"].astype(np.int64), device=device)
         self.y = torch.as_tensor(split.y, device=device)
@@ -202,4 +204,8 @@ class RectBatcher:
                 flip = torch.rand(len(idx), generator=gen).to(self.device) < self.p_xflip
                 r[..., 0] = torch.where(flip[:, None], -r[..., 0], r[..., 0])
                 w11 = torch.where(flip, torch.zeros_like(w11), w11)
-            yield rect_tokens(r, self.n_rects[idx]), y, w11
+            tok, pad = rect_tokens(r, self.n_rects[idx])
+            if self.conn is not None:
+                c = self.conn[idx][:, None].expand(-1, tok.shape[1], -1)
+                tok = torch.cat([tok, c * (~pad)[..., None]], dim=-1)
+            yield (tok, pad), y, w11

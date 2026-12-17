@@ -184,7 +184,7 @@ class SetTransformerD(nn.Module):
     """
 
     def __init__(self, n_freq: int = 101, n_feat: int = 11, d: int = 128, heads: int = 8, layers: int = 4,
-                 seeds: int = 4, head: int = 512, dropout: float = 0.1):
+                 seeds: int = 4, head: int = 512, dropout: float = 0.1, n_out: int = 4):
         super().__init__()
         self.embed = nn.Sequential(nn.Linear(n_feat, d), nn.ReLU(inplace=True), nn.Linear(d, d))
         layer = nn.TransformerEncoderLayer(d, heads, 4 * d, dropout, batch_first=True, norm_first=True)
@@ -193,15 +193,15 @@ class SetTransformerD(nn.Module):
         self.seeds = nn.Parameter(torch.randn(1, seeds, d) * d ** -0.5)
         self.pool = nn.MultiheadAttention(d, heads, dropout=dropout, batch_first=True)
         self.head = nn.Sequential(nn.Linear(seeds * d, head), nn.ReLU(inplace=True), nn.Dropout(dropout),
-                                  nn.Linear(head, 4 * n_freq))
-        self.n_freq = n_freq
+                                  nn.Linear(head, n_out * n_freq))
+        self.n_freq, self.n_out = n_freq, n_out
 
     def forward(self, x):
         tok, pad = x
         h = self.norm(self.encoder(self.embed(tok), src_key_padding_mask=pad))
         q = self.seeds.expand(len(tok), -1, -1)
         z, _ = self.pool(q, h, h, key_padding_mask=pad, need_weights=False)
-        return self.head(z.flatten(1)).view(-1, 4, self.n_freq)
+        return self.head(z.flatten(1)).view(-1, self.n_out, self.n_freq)
 
 
 class FiLMLayer(nn.Module):
