@@ -30,6 +30,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 from surrogate import data as D                   # noqa: E402
 from surrogate import metrics as MT               # noqa: E402
+from surrogate import poles as PR                 # noqa: E402
 from surrogate.model import CNNA, SetTransformerD # noqa: E402
 from train_surrogate import ARCHS, predict        # noqa: E402
 
@@ -67,6 +68,10 @@ def main():
     ap.add_argument("--n-train", type=int, default=None, help="use only this many training layouts (drawn by --seed)")
     ap.add_argument("--arch", choices=("A", "D"), default="A", help="A: CNN on the mask; D: set transformer on the cuts")
     ap.add_argument("--target", choices=("db", "lin"), default="db", help="train on |S21| in dB or linear")
+    ap.add_argument("--poles", type=int, default=0,
+                    help="predict this many pole pairs and residues of S21 instead of the curve (0: the curve)")
+    ap.add_argument("--pole-loss", choices=("pole", "curve", "both"), default="both",
+                    help="with --poles: match the fitted poles and residues, the dB curve they give, or both")
     ap.add_argument("--conn", action="store_true",
                     help="also give the network the connectivity class and narrowest port gap")
     ap.add_argument("--feed-map", action="store_true",
@@ -79,6 +84,8 @@ def main():
     args = ap.parse_args()
     if args.arch == "D" and args.feed_map:
         ap.error("--feed-map needs the CNN (--arch A)")
+    if args.poles and args.target != "db":
+        ap.error("--poles trains on dB curves only")
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     torch.manual_seed(args.seed)
@@ -92,12 +99,13 @@ def main():
     train, val = full.subset(tr_idx), full.subset(va_idx)
     t_tr, t_va = s21_db(train.y, args.floor), s21_db(val.y, args.floor)
     cls = val.meta["class"]
+    n_f = 4 * args.poles + 1 if args.poles else len(full.f)
     if args.arch == "D":
         batcher, extra = D.RectBatcher, {"conn": args.conn}
-        model = SetTransformerD(n_freq=len(full.f), n_feat=D.N_TOKEN_FEATURES + D.N_CONN * args.conn, n_out=1).to(dev)
+        model = SetTransformerD(n_freq=n_f, n_feat=D.N_TOKEN_FEATURES + D.N_CONN * args.conn, n_out=1).to(dev)
     else:
         batcher, extra = D.Batcher, {"conn": args.conn, "feed_map": args.feed_map}
-        model = CNNA(n_freq=len(full.f), in_ch=3 + D.N_CONN * args.conn + 2 * args.feed_map, n_out=1).to(dev)
+        model = CNNA(n_freq=n_f, in_ch=3 + D.N_CONN * args.conn + 2 * args.feed_map, n_out=1).to(dev)
     tb, vb = batcher(train, dev, 0.5, 0.5, **extra), batcher(val, dev, **extra)
     if args.target == "lin":
         units, to_db = (lin(t_tr) - 0.25) / LIN_SCALE, lambda p: np.clip(
@@ -106,7 +114,23 @@ def main():
     else:
         units, to_db = (t_tr + 20) / SCALE, lambda p: np.clip(p[:, 0] * SCALE - 20, args.floor, 0)
         val_mae = lambda p: float(np.abs(p - t_va).mean())
+    if args.poles:
+        S = train.y[:, 2] + 1j * train.y[:, 3]
+        raw, wt = PR.targets(full.f, S, args.poles)
+        curve = PR.curve_units(torch.as_tensor(S)).numpy()
+        units = np.concatenate([curve, raw, wt], axis=1)
+        model = PR.PoleNet(model, full.f, np.median(raw[train.meta["class"] == "connected"], axis=0)).to(dev)
     tb.y = torch.as_tensor(units, dtype=torch.float32, device=dev)
+    smooth_l1 = torch.nn.functional.smooth_l1_loss
+
+    def pole_loss(x, y):
+        curve, raw, wt = y.split((len(full.f), n_f, n_f), dim=1)
+        out, loss = model.raw(x), 0.0
+        if args.pole_loss != "pole":
+            loss = loss + smooth_l1(PR.curve_units(PR.decode(out, model.f)), curve, beta=0.1)
+        if args.pole_loss != "curve":
+            loss = loss + (smooth_l1(out, raw, beta=0.1, reduction="none") * wt).sum() / wt.sum()
+        return loss
     print(f"{len(train)} train, {len(val)} val; {sum(p.numel() for p in model.parameters()) / 1e6:.2f} M parameters on {dev}")
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.wd)
     steps = args.epochs * ((len(tb) + args.batch - 1) // args.batch)
@@ -117,9 +141,11 @@ def main():
         model.train()
         parts = []
         for x, y, _ in tb.batches(args.batch, True, gen):
-            loss = torch.nn.functional.smooth_l1_loss(model(x)[:, 0], y, beta=0.1)     # quadratic below 1 dB or 0.025
+            loss = pole_loss(x, y) if args.poles else smooth_l1(model(x)[:, 0], y, beta=0.1)     # quadratic below 1 dB or 0.025
             opt.zero_grad(set_to_none=True)
             loss.backward()
+            if args.poles:                        # narrow resonances give gradient spikes
+                torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             opt.step()
             sched.step()
             parts.append(loss.item())
@@ -151,7 +177,11 @@ def main():
         m.load_state_dict(ck["model"])
         res[Path(run).name] = score(np.minimum(s21_db(predict(m, other_batcher(val, dev)), args.floor), 0), t_va, cls)
     (out / "metrics.json").write_text(json.dumps(res, indent=2))
-    np.savez(out / "val_pred.npz", name=val.name, f=full.f, true=t_va, pred=pv)
+    more = {}
+    if args.poles:
+        with torch.no_grad():
+            more["raw"] = np.concatenate([model.raw(x).cpu().numpy() for x, _, _ in vb.batches(256, False)])
+    np.savez(out / "val_pred.npz", name=val.name, f=full.f, true=t_va, pred=pv, **more)
     for k, v in res.items():
         if isinstance(v, dict) and "mae" in v:
             print(f"{k:16s} " + " ".join(f"{a}={b:.3f}" for a, b in v.items()))
