@@ -1,0 +1,26 @@
+{
+ "name": "L00836",
+ "cuts": [
+  {
+   "cx": -0.5,
+   "cy": 3.875,
+   "w": 26.0,
+   "h": 22.25
+  },
+  {
+   "cx": -6.0,
+   "cy": 5.5,
+   "w": 18.0,
+   "h": 2.5
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.35305555555555557,
+  "port_connected": true,
+  "port_gap_mm": 0.0,
+  "n_islands": 2
+ },
+ "bin": 0,
+ "class": "connected",
+ "mask_key": "5baa3bcdc877e6a07d343edb213bdada0cf16ef8"
+}

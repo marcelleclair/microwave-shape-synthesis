@@ -1,0 +1,26 @@
+{
+ "name": "L00138",
+ "cuts": [
+  {
+   "cx": 14.375,
+   "cy": 4.875,
+   "w": 1.25,
+   "h": 20.25
+  },
+  {
+   "cx": 4.25,
+   "cy": 6.75,
+   "w": 5.5,
+   "h": 0.5
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.9688194444444445,
+  "port_connected": false,
+  "port_gap_mm": 1.25,
+  "n_islands": 1
+ },
+ "bin": 7,
+ "class": "isolated",
+ "mask_key": "0259ecbd6f183ed96a6f2d5abe6100244ebc7df0"
+}

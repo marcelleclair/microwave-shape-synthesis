@@ -1,0 +1,26 @@
+{
+ "name": "L00501",
+ "cuts": [
+  {
+   "cx": 2.0,
+   "cy": 5.375,
+   "w": 16.5,
+   "h": 19.25
+  },
+  {
+   "cx": -4.875,
+   "cy": -14.25,
+   "w": 3.75,
+   "h": 1.5
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.6408333333333334,
+  "port_connected": true,
+  "port_gap_mm": 0.0,
+  "n_islands": 1
+ },
+ "bin": 3,
+ "class": "connected",
+ "mask_key": "05513e680976688047639bd443e2e1da88edbbbd"
+}

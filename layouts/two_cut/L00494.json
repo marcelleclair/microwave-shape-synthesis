@@ -1,0 +1,26 @@
+{
+ "name": "L00494",
+ "cuts": [
+  {
+   "cx": -8.75,
+   "cy": 7.5,
+   "w": 12.5,
+   "h": 3.5
+  },
+  {
+   "cx": -1.5,
+   "cy": -6.375,
+   "w": 27.0,
+   "h": 17.25
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.4338888888888889,
+  "port_connected": false,
+  "port_gap_mm": null,
+  "n_islands": 1
+ },
+ "bin": 1,
+ "class": "isolated",
+ "mask_key": "7c73d5238099fab60547d28d5fc26a02c3ac550a"
+}

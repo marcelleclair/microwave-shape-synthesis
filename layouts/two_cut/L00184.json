@@ -1,0 +1,26 @@
+{
+ "name": "L00184",
+ "cuts": [
+  {
+   "cx": 2.375,
+   "cy": -4.125,
+   "w": 22.75,
+   "h": 3.75
+  },
+  {
+   "cx": -7.875,
+   "cy": 0.5,
+   "w": 0.25,
+   "h": 4.5
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.9039583333333333,
+  "port_connected": true,
+  "port_gap_mm": 0.0,
+  "n_islands": 1
+ },
+ "bin": 6,
+ "class": "connected",
+ "mask_key": "5cb24b8f2bbe992bfb78813fdad58d2f40b12d0d"
+}

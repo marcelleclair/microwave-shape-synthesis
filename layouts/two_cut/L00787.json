@@ -1,0 +1,26 @@
+{
+ "name": "L00787",
+ "cuts": [
+  {
+   "cx": -2.875,
+   "cy": 7.625,
+   "w": 18.25,
+   "h": 14.75
+  },
+  {
+   "cx": 5.75,
+   "cy": -6.0,
+   "w": 0.5,
+   "h": 18.0
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.6924305555555555,
+  "port_connected": false,
+  "port_gap_mm": 0.5,
+  "n_islands": 2
+ },
+ "bin": 4,
+ "class": "coupled",
+ "mask_key": "36ec0645c323334914072fc0dc7010d5bae8760d"
+}

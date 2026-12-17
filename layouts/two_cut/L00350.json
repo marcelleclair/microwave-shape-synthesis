@@ -1,0 +1,26 @@
+{
+ "name": "L00350",
+ "cuts": [
+  {
+   "cx": 7.25,
+   "cy": 7.125,
+   "w": 2.5,
+   "h": 15.75
+  },
+  {
+   "cx": -10.5,
+   "cy": 8.25,
+   "w": 9.0,
+   "h": 13.5
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.82125,
+  "port_connected": true,
+  "port_gap_mm": 0.0,
+  "n_islands": 1
+ },
+ "bin": 5,
+ "class": "connected",
+ "mask_key": "65107e3944b773f5590c2919579a45d5f7a1611c"
+}

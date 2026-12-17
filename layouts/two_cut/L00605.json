@@ -1,0 +1,26 @@
+{
+ "name": "L00605",
+ "cuts": [
+  {
+   "cx": -2.125,
+   "cy": 3.625,
+   "w": 18.75,
+   "h": 22.75
+  },
+  {
+   "cx": -10.125,
+   "cy": -8.0,
+   "w": 3.75,
+   "h": 9.5
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.5027083333333333,
+  "port_connected": true,
+  "port_gap_mm": 0.0,
+  "n_islands": 1
+ },
+ "bin": 2,
+ "class": "connected",
+ "mask_key": "00e94476d6cd634da19025aa98083b9cbfc29779"
+}

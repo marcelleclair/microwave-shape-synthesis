@@ -1,0 +1,26 @@
+{
+ "name": "L00382",
+ "cuts": [
+  {
+   "cx": 13.5,
+   "cy": 6.625,
+   "w": 1.0,
+   "h": 3.75
+  },
+  {
+   "cx": -14.875,
+   "cy": 5.0,
+   "w": 0.25,
+   "h": 20.0
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.9902777777777778,
+  "port_connected": false,
+  "port_gap_mm": 0.25,
+  "n_islands": 1
+ },
+ "bin": 7,
+ "class": "coupled",
+ "mask_key": "3299a398ce8769d37a302ce22bd86ebe475a3fba"
+}

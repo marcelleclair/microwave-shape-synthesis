@@ -1,0 +1,26 @@
+{
+ "name": "L00309",
+ "cuts": [
+  {
+   "cx": -5.625,
+   "cy": 3.25,
+   "w": 18.75,
+   "h": 2.0
+  },
+  {
+   "cx": 14.625,
+   "cy": 6.25,
+   "w": 0.75,
+   "h": 17.5
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.94375,
+  "port_connected": false,
+  "port_gap_mm": 0.75,
+  "n_islands": 1
+ },
+ "bin": 7,
+ "class": "coupled",
+ "mask_key": "35cf62cb06590f912e650ffacd429b0c7b8d945d"
+}

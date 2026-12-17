@@ -1,0 +1,26 @@
+{
+ "name": "L00326",
+ "cuts": [
+  {
+   "cx": 1.75,
+   "cy": 4.25,
+   "w": 7.0,
+   "h": 21.5
+  },
+  {
+   "cx": 5.75,
+   "cy": 11.5,
+   "w": 18.5,
+   "h": 1.0
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.82,
+  "port_connected": true,
+  "port_gap_mm": 0.0,
+  "n_islands": 2
+ },
+ "bin": 5,
+ "class": "connected",
+ "mask_key": "4c7c2c1ad3cd485bdedb9a137a3939705f3c50b2"
+}

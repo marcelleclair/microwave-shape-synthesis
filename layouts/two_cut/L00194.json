@@ -1,0 +1,26 @@
+{
+ "name": "L00194",
+ "cuts": [
+  {
+   "cx": -9.5,
+   "cy": 10.625,
+   "w": 11.0,
+   "h": 8.75
+  },
+  {
+   "cx": 1.125,
+   "cy": 8.625,
+   "w": 14.25,
+   "h": 0.75
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.8828472222222222,
+  "port_connected": true,
+  "port_gap_mm": 0.0,
+  "n_islands": 1
+ },
+ "bin": 6,
+ "class": "connected",
+ "mask_key": "0d978f1bdc28198df132108d35ad97651f0ad3dd"
+}

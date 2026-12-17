@@ -1,0 +1,26 @@
+{
+ "name": "L00212",
+ "cuts": [
+  {
+   "cx": -10.125,
+   "cy": 10.0,
+   "w": 0.75,
+   "h": 10.0
+  },
+  {
+   "cx": -10.25,
+   "cy": -3.5,
+   "w": 0.5,
+   "h": 23.0
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.9805555555555555,
+  "port_connected": false,
+  "port_gap_mm": 0.5,
+  "n_islands": 2
+ },
+ "bin": 7,
+ "class": "coupled",
+ "mask_key": "2e50ddc297549c490a2a161e79df72202984aa9b"
+}

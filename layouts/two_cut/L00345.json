@@ -1,0 +1,26 @@
+{
+ "name": "L00345",
+ "cuts": [
+  {
+   "cx": 6.375,
+   "cy": -4.5,
+   "w": 17.25,
+   "h": 0.5
+  },
+  {
+   "cx": 3.5,
+   "cy": 4.0,
+   "w": 1.0,
+   "h": 22.0
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.9665277777777778,
+  "port_connected": false,
+  "port_gap_mm": 0.5,
+  "n_islands": 2
+ },
+ "bin": 7,
+ "class": "coupled",
+ "mask_key": "11ed2e9f75443eb75aecbe6f159869037c230053"
+}

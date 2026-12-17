@@ -1,0 +1,26 @@
+{
+ "name": "L00965",
+ "cuts": [
+  {
+   "cx": 1.0,
+   "cy": 0.75,
+   "w": 17.5,
+   "h": 28.5
+  },
+  {
+   "cx": -7.75,
+   "cy": -4.25,
+   "w": 14.5,
+   "h": 1.0
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.43777777777777777,
+  "port_connected": false,
+  "port_gap_mm": 1.0,
+  "n_islands": 2
+ },
+ "bin": 1,
+ "class": "coupled",
+ "mask_key": "04de0ea7558025275362e8ab1d14c517ac814541"
+}

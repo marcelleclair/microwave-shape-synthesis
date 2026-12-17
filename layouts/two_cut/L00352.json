@@ -1,0 +1,26 @@
+{
+ "name": "L00352",
+ "cuts": [
+  {
+   "cx": 10.375,
+   "cy": -7.0,
+   "w": 0.75,
+   "h": 0.5
+  },
+  {
+   "cx": -4.25,
+   "cy": 6.25,
+   "w": 21.5,
+   "h": 17.5
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.5815277777777778,
+  "port_connected": false,
+  "port_gap_mm": null,
+  "n_islands": 1
+ },
+ "bin": 3,
+ "class": "isolated",
+ "mask_key": "1167677ddc5d091fcbe9eebab7317627ef6fd323"
+}

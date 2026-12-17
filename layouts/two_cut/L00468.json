@@ -1,0 +1,26 @@
+{
+ "name": "L00468",
+ "cuts": [
+  {
+   "cx": -13.125,
+   "cy": -2.375,
+   "w": 3.25,
+   "h": 11.75
+  },
+  {
+   "cx": 3.375,
+   "cy": 4.875,
+   "w": 23.25,
+   "h": 20.25
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.43444444444444447,
+  "port_connected": false,
+  "port_gap_mm": null,
+  "n_islands": 1
+ },
+ "bin": 1,
+ "class": "isolated",
+ "mask_key": "6eb970d7af9eb8080a1127e1ae4e0c1a918e5460"
+}

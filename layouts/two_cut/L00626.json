@@ -1,0 +1,26 @@
+{
+ "name": "L00626",
+ "cuts": [
+  {
+   "cx": -9.25,
+   "cy": -5.25,
+   "w": 1.0,
+   "h": 19.5
+  },
+  {
+   "cx": -6.875,
+   "cy": 7.5,
+   "w": 16.25,
+   "h": 15.0
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.7125,
+  "port_connected": false,
+  "port_gap_mm": 1.0,
+  "n_islands": 2
+ },
+ "bin": 4,
+ "class": "coupled",
+ "mask_key": "0bf3c23c852963bd2313e5a011ab1360d595eace"
+}

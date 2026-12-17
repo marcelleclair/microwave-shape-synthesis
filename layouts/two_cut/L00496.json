@@ -1,0 +1,26 @@
+{
+ "name": "L00496",
+ "cuts": [
+  {
+   "cx": -1.125,
+   "cy": 8.875,
+   "w": 5.75,
+   "h": 0.75
+  },
+  {
+   "cx": 1.125,
+   "cy": -6.25,
+   "w": 21.75,
+   "h": 17.5
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.5722916666666666,
+  "port_connected": true,
+  "port_gap_mm": 0.0,
+  "n_islands": 1
+ },
+ "bin": 3,
+ "class": "connected",
+ "mask_key": "04884766dc619596cb63039f10c2c4f948148cf5"
+}

@@ -1,0 +1,26 @@
+{
+ "name": "L00047",
+ "cuts": [
+  {
+   "cx": 10.75,
+   "cy": -7.0,
+   "w": 8.5,
+   "h": 1.5
+  },
+  {
+   "cx": 3.375,
+   "cy": -5.25,
+   "w": 6.25,
+   "h": 0.5
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.9823611111111111,
+  "port_connected": true,
+  "port_gap_mm": 0.0,
+  "n_islands": 1
+ },
+ "bin": 7,
+ "class": "connected",
+ "mask_key": "cbb4ecf3c59a6174ca6f49ab08f730bd984f6d95"
+}

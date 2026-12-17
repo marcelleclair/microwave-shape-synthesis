@@ -1,0 +1,26 @@
+{
+ "name": "L00897",
+ "cuts": [
+  {
+   "cx": 4.25,
+   "cy": 10.5,
+   "w": 1.0,
+   "h": 9.0
+  },
+  {
+   "cx": 0.5,
+   "cy": -4.125,
+   "w": 16.5,
+   "h": 21.75
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.5920833333333333,
+  "port_connected": false,
+  "port_gap_mm": 1.0,
+  "n_islands": 2
+ },
+ "bin": 3,
+ "class": "coupled",
+ "mask_key": "2d2d3ac2bbcd6a51fec025e662e3a9d6abbd9507"
+}

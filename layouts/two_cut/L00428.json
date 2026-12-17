@@ -1,0 +1,26 @@
+{
+ "name": "L00428",
+ "cuts": [
+  {
+   "cx": 1.125,
+   "cy": -1.875,
+   "w": 15.75,
+   "h": 22.75
+  },
+  {
+   "cx": 9.75,
+   "cy": -7.25,
+   "w": 4.0,
+   "h": 0.5
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.6003472222222223,
+  "port_connected": true,
+  "port_gap_mm": 0.0,
+  "n_islands": 1
+ },
+ "bin": 3,
+ "class": "connected",
+ "mask_key": "09ce29f0c55c4bd2d8083a732d23f5073c4258aa"
+}

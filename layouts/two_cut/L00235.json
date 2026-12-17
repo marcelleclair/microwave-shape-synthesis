@@ -1,0 +1,26 @@
+{
+ "name": "L00235",
+ "cuts": [
+  {
+   "cx": 5.625,
+   "cy": -9.25,
+   "w": 0.75,
+   "h": 11.5
+  },
+  {
+   "cx": -5.125,
+   "cy": -13.125,
+   "w": 19.75,
+   "h": 3.75
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.908125,
+  "port_connected": true,
+  "port_gap_mm": 0.0,
+  "n_islands": 1
+ },
+ "bin": 6,
+ "class": "connected",
+ "mask_key": "a7c769e861454cd5ca75004703355c8b5850a231"
+}

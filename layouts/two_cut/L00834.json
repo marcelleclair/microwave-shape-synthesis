@@ -1,0 +1,26 @@
+{
+ "name": "L00834",
+ "cuts": [
+  {
+   "cx": -2.625,
+   "cy": -6.75,
+   "w": 15.25,
+   "h": 16.5
+  },
+  {
+   "cx": -2.875,
+   "cy": 4.375,
+   "w": 0.25,
+   "h": 21.25
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.7166666666666667,
+  "port_connected": false,
+  "port_gap_mm": 0.25,
+  "n_islands": 2
+ },
+ "bin": 4,
+ "class": "coupled",
+ "mask_key": "12274db023f6395287baa03144162708dc5542c0"
+}

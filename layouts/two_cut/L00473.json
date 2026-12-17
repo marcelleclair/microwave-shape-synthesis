@@ -1,0 +1,26 @@
+{
+ "name": "L00473",
+ "cuts": [
+  {
+   "cx": -12.75,
+   "cy": 1.25,
+   "w": 4.0,
+   "h": 11.0
+  },
+  {
+   "cx": 4.75,
+   "cy": -2.375,
+   "w": 10.0,
+   "h": 21.75
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.7094444444444444,
+  "port_connected": true,
+  "port_gap_mm": 0.0,
+  "n_islands": 1
+ },
+ "bin": 4,
+ "class": "connected",
+ "mask_key": "2e32dcd8eb8d6d9e96519a8667812531393add1a"
+}

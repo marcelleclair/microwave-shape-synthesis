@@ -1,0 +1,26 @@
+{
+ "name": "L00422",
+ "cuts": [
+  {
+   "cx": 9.0,
+   "cy": -5.125,
+   "w": 7.5,
+   "h": 19.75
+  },
+  {
+   "cx": 10.25,
+   "cy": 1.0,
+   "w": 9.5,
+   "h": 1.0
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.8329166666666666,
+  "port_connected": false,
+  "port_gap_mm": 1.0,
+  "n_islands": 2
+ },
+ "bin": 6,
+ "class": "coupled",
+ "mask_key": "034847085302a232858e4272d9eb79f0475ed348"
+}

@@ -1,0 +1,26 @@
+{
+ "name": "L00678",
+ "cuts": [
+  {
+   "cx": 6.375,
+   "cy": 1.5,
+   "w": 8.25,
+   "h": 27.0
+  },
+  {
+   "cx": 9.75,
+   "cy": -8.25,
+   "w": 10.5,
+   "h": 1.0
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.7475,
+  "port_connected": false,
+  "port_gap_mm": 1.0,
+  "n_islands": 2
+ },
+ "bin": 5,
+ "class": "coupled",
+ "mask_key": "3eef910bb3311889d1c2c253934c14548d940ee2"
+}

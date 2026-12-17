@@ -1,0 +1,26 @@
+{
+ "name": "L00710",
+ "cuts": [
+  {
+   "cx": -9.125,
+   "cy": -12.5,
+   "w": 11.75,
+   "h": 0.5
+  },
+  {
+   "cx": -4.625,
+   "cy": 0.375,
+   "w": 16.25,
+   "h": 29.25
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.470625,
+  "port_connected": false,
+  "port_gap_mm": 0.5,
+  "n_islands": 2
+ },
+ "bin": 1,
+ "class": "coupled",
+ "mask_key": "1cd8ec27e587a83f9846b3a8e241c556adc016dc"
+}

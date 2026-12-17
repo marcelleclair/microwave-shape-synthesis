@@ -1,0 +1,26 @@
+{
+ "name": "L00821",
+ "cuts": [
+  {
+   "cx": -4.625,
+   "cy": -5.625,
+   "w": 0.25,
+   "h": 18.75
+  },
+  {
+   "cx": -0.75,
+   "cy": 2.25,
+   "w": 13.0,
+   "h": 25.5
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.6304166666666666,
+  "port_connected": false,
+  "port_gap_mm": 0.25,
+  "n_islands": 2
+ },
+ "bin": 3,
+ "class": "coupled",
+ "mask_key": "083b41e28ecdea3e41078204554d0e5d056d5725"
+}

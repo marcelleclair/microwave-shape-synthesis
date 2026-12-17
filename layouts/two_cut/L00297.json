@@ -1,0 +1,26 @@
+{
+ "name": "L00297",
+ "cuts": [
+  {
+   "cx": 3.75,
+   "cy": 1.5,
+   "w": 22.5,
+   "h": 8.5
+  },
+  {
+   "cx": 9.375,
+   "cy": 10.0,
+   "w": 8.25,
+   "h": 9.0
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.7072916666666667,
+  "port_connected": false,
+  "port_gap_mm": null,
+  "n_islands": 1
+ },
+ "bin": 4,
+ "class": "isolated",
+ "mask_key": "441dbb0aa8daa06398b3d51e1a869c376b87c5b7"
+}

@@ -1,0 +1,26 @@
+{
+ "name": "L00319",
+ "cuts": [
+  {
+   "cx": 11.375,
+   "cy": -8.125,
+   "w": 5.75,
+   "h": 12.25
+  },
+  {
+   "cx": 8.5,
+   "cy": -9.125,
+   "w": 13.0,
+   "h": 11.75
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.8222916666666666,
+  "port_connected": true,
+  "port_gap_mm": 0.0,
+  "n_islands": 1
+ },
+ "bin": 5,
+ "class": "connected",
+ "mask_key": "12fba18f70f4f7db09a0144e616afca9b474f11b"
+}

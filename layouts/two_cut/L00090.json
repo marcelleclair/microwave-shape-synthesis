@@ -1,0 +1,26 @@
+{
+ "name": "L00090",
+ "cuts": [
+  {
+   "cx": 0.375,
+   "cy": 2.875,
+   "w": 16.25,
+   "h": 0.75
+  },
+  {
+   "cx": -11.625,
+   "cy": 5.25,
+   "w": 6.75,
+   "h": 19.5
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.8402083333333333,
+  "port_connected": false,
+  "port_gap_mm": null,
+  "n_islands": 1
+ },
+ "bin": 6,
+ "class": "isolated",
+ "mask_key": "00c39176564b87e50893eb7aa7dce81fd1dec775"
+}

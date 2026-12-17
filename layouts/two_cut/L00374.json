@@ -1,0 +1,26 @@
+{
+ "name": "L00374",
+ "cuts": [
+  {
+   "cx": -5.25,
+   "cy": -7.5,
+   "w": 3.0,
+   "h": 1.0
+  },
+  {
+   "cx": 5.5,
+   "cy": 0.25,
+   "w": 19.0,
+   "h": 17.0
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.6380555555555556,
+  "port_connected": false,
+  "port_gap_mm": null,
+  "n_islands": 1
+ },
+ "bin": 3,
+ "class": "isolated",
+ "mask_key": "26f7465fc8bc23337f9c00e3a2ce7dd6a6f7d03e"
+}

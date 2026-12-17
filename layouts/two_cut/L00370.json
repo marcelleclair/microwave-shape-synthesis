@@ -1,0 +1,26 @@
+{
+ "name": "L00370",
+ "cuts": [
+  {
+   "cx": 1.375,
+   "cy": -7.375,
+   "w": 8.75,
+   "h": 13.25
+  },
+  {
+   "cx": -9.5,
+   "cy": 3.25,
+   "w": 11.0,
+   "h": 23.5
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.5839583333333334,
+  "port_connected": false,
+  "port_gap_mm": null,
+  "n_islands": 1
+ },
+ "bin": 3,
+ "class": "isolated",
+ "mask_key": "68b62ac72c0b5ce50872daf24ba32fee7e63a96a"
+}

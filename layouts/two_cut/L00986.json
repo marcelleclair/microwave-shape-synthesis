@@ -1,0 +1,26 @@
+{
+ "name": "L00986",
+ "cuts": [
+  {
+   "cx": 0.625,
+   "cy": 3.75,
+   "w": 25.75,
+   "h": 22.5
+  },
+  {
+   "cx": 9.5,
+   "cy": -7.375,
+   "w": 0.5,
+   "h": 15.25
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.35208333333333336,
+  "port_connected": false,
+  "port_gap_mm": 0.5,
+  "n_islands": 2
+ },
+ "bin": 0,
+ "class": "coupled",
+ "mask_key": "4724132bc8c8e1916115ba652de57c1e11e66feb"
+}

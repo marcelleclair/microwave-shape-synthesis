@@ -1,0 +1,26 @@
+{
+ "name": "L00971",
+ "cuts": [
+  {
+   "cx": -5.75,
+   "cy": 7.125,
+   "w": 18.5,
+   "h": 0.25
+  },
+  {
+   "cx": 1.125,
+   "cy": -3.5,
+   "w": 26.75,
+   "h": 23.0
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.315625,
+  "port_connected": false,
+  "port_gap_mm": 0.25,
+  "n_islands": 2
+ },
+ "bin": 0,
+ "class": "coupled",
+ "mask_key": "0a0d27e1c4fbe681db07d3ea0d9d8d034c05f9eb"
+}

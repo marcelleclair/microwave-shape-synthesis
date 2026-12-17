@@ -1,0 +1,26 @@
+{
+ "name": "L00827",
+ "cuts": [
+  {
+   "cx": 0.625,
+   "cy": 3.25,
+   "w": 20.75,
+   "h": 23.5
+  },
+  {
+   "cx": 12.5,
+   "cy": -13.625,
+   "w": 0.5,
+   "h": 2.75
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.45666666666666667,
+  "port_connected": true,
+  "port_gap_mm": 0.0,
+  "n_islands": 1
+ },
+ "bin": 1,
+ "class": "connected",
+ "mask_key": "64f55c89dc9ea101665db69c7c2fa97a393fb5c5"
+}

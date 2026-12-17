@@ -1,0 +1,26 @@
+{
+ "name": "L00420",
+ "cuts": [
+  {
+   "cx": 9.125,
+   "cy": -5.125,
+   "w": 11.25,
+   "h": 0.75
+  },
+  {
+   "cx": 14.875,
+   "cy": -5.375,
+   "w": 0.25,
+   "h": 19.25
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.9852777777777778,
+  "port_connected": false,
+  "port_gap_mm": 0.25,
+  "n_islands": 1
+ },
+ "bin": 7,
+ "class": "coupled",
+ "mask_key": "a6fd124c0fc71eb634a6deee7c8e46fc77e35905"
+}

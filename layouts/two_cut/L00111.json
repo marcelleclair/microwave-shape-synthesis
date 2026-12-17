@@ -1,0 +1,26 @@
+{
+ "name": "L00111",
+ "cuts": [
+  {
+   "cx": 13.375,
+   "cy": 12.75,
+   "w": 0.25,
+   "h": 4.5
+  },
+  {
+   "cx": 4.5,
+   "cy": -11.125,
+   "w": 21.0,
+   "h": 4.25
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.8995833333333333,
+  "port_connected": true,
+  "port_gap_mm": 0.0,
+  "n_islands": 1
+ },
+ "bin": 6,
+ "class": "connected",
+ "mask_key": "2880b1c3a410be5fba3f0581ca7f6a5717dd57bf"
+}
