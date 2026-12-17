@@ -1,7 +1,9 @@
 """Plot predicted vs simulated |S21| of a train_s21db.py run on validation layouts.
 
 Picks n layouts of one class at even steps of the error ranking (best to worst), so the
-panels show the spread rather than chosen examples, and draws each with its metal mask.
+panels show the spread rather than chosen examples, and draws each with its metal mask. For a --poles run the curve is the one its predicted poles give, and
+the poles that matter (weight >= 0.5, as in training) are marked: predicted ones in the surrogate's
+colour, those fitted to the openEMS S21 in black.
 
 Run with the PyTorch venv:
   ~/pytorch/.venv/bin/python scripts/plot_s21db_pred.py runs/surrogate/c2_map_s0 --data data/two_cut.h5
@@ -16,6 +18,10 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt   # noqa: E402
 import numpy as np                # noqa: E402
+
+import sys                        # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from surrogate import poles as PR  # noqa: E402
 
 INK, INK2, GRID, PRED = "#191919", "#666666", "#e6e6e6", "#257de0"
 
@@ -36,6 +42,8 @@ def main():
         row = {n: i for i, n in enumerate(names)}
         idx = [row[str(n)] for n in d["name"]]
         cls = np.array([c.decode() if isinstance(c, bytes) else c for c in h["meta/class"][:]])[idx]
+        f_all = h.attrs["f_hz"]
+        S21 = h["S"][:, :, 1][idx][:, np.searchsorted(f_all, d["f"])]
         masks = np.unpackbits(h["mask"][:], axis=1)[:, :120 * 120].reshape(-1, 120, 120)[idx]
     f = d["f"] / 1e9
     sel = np.flatnonzero(cls == args.cls)
@@ -44,12 +52,36 @@ def main():
     n = args.rows * args.cols
     pick = order[np.round(np.linspace(0, len(order) - 1, n)).astype(int)]
 
+    poles = "raw" in d.files
+    if poles:
+        K = (d["raw"].shape[1] - 1) // 4
+        s_ax = 1j * d["f"] / PR.F0
+
+        def marked(p, r):                                  # pole frequencies (GHz) that matter, in band
+            w = np.abs(r[:, None] / (s_ax[None] - p[:, None])).max(1) / 0.1
+            fp = p.imag * PR.F0 / 1e9
+            return fp[(w >= 0.5) & (fp >= f[0]) & (fp <= f[-1])]
+
     fig, axes = plt.subplots(args.rows, args.cols, figsize=(3.2 * args.cols, 3.1 * args.rows),
                              sharex=True, sharey=True)
     for k, (ax, i) in enumerate(zip(axes.flat, pick)):
         e = np.abs(d["pred"][i] - d["true"][i]).mean()
         ax.plot(f, d["true"][i], color=INK, lw=2, label="openEMS")
-        ax.plot(f, d["pred"][i], color=PRED, lw=2, label="surrogate")
+        ax.plot(f, d["pred"][i], color=PRED, lw=2, label="surrogate (from its poles)" if poles else "surrogate")
+        if poles:
+            raw = d["raw"][i]
+            omega = np.clip(1 + 0.1 * raw[:K], *PR.OMEGA)
+            sigma = 0.02 * np.exp(np.clip(raw[K:2 * K], np.log(PR.SIGMA[0] / 0.02), np.log(PR.SIGMA[1] / 0.02)))
+            rho = np.sinh(np.clip(raw[2 * K:4 * K], -6, 6))
+            p_pred = -sigma + 1j * omega
+            r_pred = sigma * (rho[:K] + 1j * rho[K:])
+            p_true, r_true, _ = PR.vector_fit(d["f"], S21[i], K)
+            for fp, c, y, lab in ((marked(p_true, r_true), INK, 0.97, "openEMS poles (fitted)"),
+                                  (marked(p_pred, r_pred), PRED, 0.90, "predicted poles")):
+                for x in fp:
+                    ax.axvline(x, color=c, lw=0.8, ls=(0, (2, 2)), alpha=0.6, zorder=0)
+                ax.plot(fp, np.full(len(fp), y), "v", ms=6, color=c, transform=ax.get_xaxis_transform(),
+                        clip_on=False, label=lab)
         ax.set_ylim(-41, 1)
         ax.set_xlim(f[0], f[-1])
         ax.grid(color=GRID, lw=0.8)
@@ -71,13 +103,18 @@ def main():
         ax.set_xlabel("Frequency (GHz)", fontsize=9, color=INK2)
     for ax in axes[:, 0]:
         ax.set_ylabel("|S21| (dB)", fontsize=9, color=INK2)
-    h, l = axes.flat[0].get_legend_handles_labels()
-    fig.legend(h, l, loc="upper right", ncol=2, frameon=False, fontsize=9)
+    leg = {}
+    for ax in axes.flat:                                   # every label, even if the first panel lacks one
+        for hh, ll in zip(*ax.get_legend_handles_labels()):
+            leg.setdefault(ll, hh)
+    fig.legend(leg.values(), leg.keys(), loc="upper left", bbox_to_anchor=(0.005, 0.968), ncol=len(leg),
+               frameon=False, fontsize=9)
     mean = np.abs(d["pred"][sel] - d["true"][sel]).mean()
     fig.suptitle(f"{Path(args.run).name}: predicted vs simulated |S21|, {args.cls} validation layouts "
                  f"({len(sel)}, mean error {mean:.2f} dB), picked at even steps of the error ranking",
                  x=0.01, ha="left", fontsize=10, color=INK)
-    fig.text(0.01, 0.005, "Floored at -40 dB. Thumbnails: metal (dark) in the 30 x 30 mm area, feeds (orange) left and right.",
+    note = (" Markers: poles that shape the curve (in band, peak contribution >= 0.05 in |S21|)." if poles else "")
+    fig.text(0.01, 0.005, "Floored at -40 dB. Thumbnails: metal (dark) in the 30 x 30 mm area, feeds (orange) left and right." + note,
              fontsize=8, color=INK2)
     fig.tight_layout(rect=(0, 0.02, 1, 0.95), h_pad=2.5)
     out = Path(args.out or Path(args.run) / f"val_pred_{args.cls}.png")
