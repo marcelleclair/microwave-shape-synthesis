@@ -54,11 +54,12 @@ def main():
 
     poles = "raw" in d.files
     if poles:
-        K = (d["raw"].shape[1] - 1) // 4
-        s_ax = 1j * d["f"] / PR.F0
+        exist = bool(d["exist"]) if "exist" in d.files else False
+        scale = float(d["fscale"]) if "fscale" in d.files else 1.0
+        K = int(d["n_poles"]) if "n_poles" in d.files else (d["raw"].shape[1] - 1) // 4
 
         def marked(p, r):                                  # pole frequencies (GHz) that matter, in band
-            w = np.abs(r[:, None] / (s_ax[None] - p[:, None])).max(1) / 0.1
+            w = PR.pole_weight(d["f"], p, r, scale) / 0.1
             fp = p.imag * PR.F0 / 1e9
             return fp[(w >= 0.5) & (fp >= f[0]) & (fp <= f[-1])]
 
@@ -69,13 +70,12 @@ def main():
         ax.plot(f, d["true"][i], color=INK, lw=2, label="openEMS")
         ax.plot(f, d["pred"][i], color=PRED, lw=2, label="surrogate (from its poles)" if poles else "surrogate")
         if poles:
-            raw = d["raw"][i]
-            omega = np.clip(1 + 0.1 * raw[:K], *PR.OMEGA)
-            sigma = 0.02 * np.exp(np.clip(raw[K:2 * K], np.log(PR.SIGMA[0] / 0.02), np.log(PR.SIGMA[1] / 0.02)))
-            rho = np.sinh(np.clip(raw[2 * K:4 * K], -6, 6))
-            p_pred = -sigma + 1j * omega
-            r_pred = sigma * (rho[:K] + 1j * rho[K:])
-            p_true, r_true, _ = PR.vector_fit(d["f"], S21[i], K)
+            p_pred, r_pred, _, e_pred = PR.unpack(d["raw"][i], K, exist)
+            r_pred = r_pred * e_pred                       # a slot switched off contributes nothing
+            if exist:
+                p_true, r_true = PR.fit_min_order(d["f"], S21[i], K, float(d["pole_tol"]), scale)[:2]
+            else:
+                p_true, r_true, _ = PR.vector_fit(d["f"], S21[i], K, scale=scale)
             for fp, c, y, lab in ((marked(p_true, r_true), INK, 0.97, "openEMS poles (fitted)"),
                                   (marked(p_pred, r_pred), PRED, 0.90, "predicted poles")):
                 for x in fp:

@@ -78,7 +78,16 @@ def main():
                     help="with --poles: match the fitted poles and residues, the dB curve they give, or both")
     ap.add_argument("--pole-match", choices=("slot", "best"), default="slot",
                     help="with --poles: compare predicted and fitted poles slot by slot (sorted by frequency) "
-                         "or in the cheapest ordering per layout")
+                         "or in the cheapest ordering per layout (ignored with --pole-order min)")
+    ap.add_argument("--pole-order", choices=("fixed", "min"), default="fixed",
+                    help="with --poles: fit every layout with exactly --poles pairs, or with the fewest pairs "
+                         "(up to --poles) that reach --pole-tol; min gives every slot an existence logit and "
+                         "matches fitted poles to slots by the Hungarian algorithm")
+    ap.add_argument("--pole-tol", type=float, default=0.02,
+                    help="with --pole-order min: mean complex fit error to reach (about the mesh noise floor, 0.019; "
+                         "a lower tol raises the order to follow mesh noise)")
+    ap.add_argument("--fscale", type=float, default=1.0,
+                    help="with --poles: map the band to 1 + fscale (f / 3 GHz - 1); 0.3 gives Feng's 0.9 to 1.1")
     ap.add_argument("--select", choices=("curve", "pole"), default="curve",
                     help="pick the best epoch on validation dB error of the curve, or (with --poles) on the "
                          "validation pole term")
@@ -114,7 +123,9 @@ def main():
     train, val = full.subset(tr_idx), full.subset(va_idx)
     t_tr, t_va = s21_db(train.y, args.floor), s21_db(val.y, args.floor)
     cls = val.meta["class"]
-    n_f = 4 * args.poles + 1 if args.poles else len(full.f)
+    exist = args.pole_order == "min"
+    match = "hungarian" if exist else args.pole_match
+    n_f = (5 if exist else 4) * args.poles + 1 if args.poles else len(full.f)
     if args.arch == "D":
         batcher, extra = D.RectBatcher, {"conn": args.conn}
         model = SetTransformerD(n_freq=n_f, n_feat=D.N_TOKEN_FEATURES + D.N_CONN * args.conn, n_out=1).to(dev)
@@ -134,12 +145,20 @@ def main():
         val_mae = lambda p: float(np.abs(unit(p[sel]) - unit(t_va[sel])).mean())
     if args.poles:
         S = train.y[:, 2] + 1j * train.y[:, 3]
-        raw, wt = PR.targets(full.f, S, args.poles)
+        fit = dict(K=args.poles, scale=args.fscale, order=args.pole_order, tol=args.pole_tol)
+        raw, wt = PR.targets(full.f, S, **fit)
         curve = PR.curve_units(torch.as_tensor(S)).numpy()
         units = np.concatenate([curve, raw, wt], axis=1)
-        model = PR.PoleNet(model, full.f, np.median(raw[train.meta["class"] == "connected"], axis=0)).to(dev)
+        start = np.median(raw[train.meta["class"] == "connected"], axis=0)
+        if exist:                                 # existence logits start at the share of layouts using each slot
+            K = args.poles
+            share = raw[:, 4 * K:5 * K].mean(axis=0).clip(0.05, 0.95)
+            start[4 * K:5 * K] = np.log(share / (1 - share))
+            print("fitted pole pairs per training layout:", np.bincount(raw[:, 4 * K:5 * K].sum(1).astype(int),
+                                                                         minlength=K + 1).tolist())
+        model = PR.PoleNet(model, full.f, start, args.fscale, exist).to(dev)
         if args.select == "pole":
-            r, w = PR.targets(full.f, val.y[:, 2] + 1j * val.y[:, 3], args.poles)
+            r, w = PR.targets(full.f, val.y[:, 2] + 1j * val.y[:, 3], **fit)
             raw_va, wt_va = (torch.as_tensor(z, device=dev) for z in (r, w))
             sel_t = torch.as_tensor(np.isin(cls, args.select_classes) if args.select_classes else np.ones(len(cls), bool),
                                     device=dev)
@@ -150,9 +169,9 @@ def main():
         curve, raw, wt = y.split((len(full.f), n_f, n_f), dim=1)
         out, loss = model.raw(x), 0.0
         if args.pole_loss != "pole":
-            loss = loss + smooth_l1(PR.curve_units(PR.decode(out, model.f)), curve, beta=0.1)
+            loss = loss + smooth_l1(PR.curve_units(model.decode(out)), curve, beta=0.1)
         if args.pole_loss != "curve":
-            num, den = PR.pole_term(out, raw, wt, args.pole_match)
+            num, den = PR.pole_term(out, raw, wt, match)
             loss = loss + num / den
         return loss
     print(f"{len(train)} train, {len(val)} val; {sum(p.numel() for p in model.parameters()) / 1e6:.2f} M parameters on {dev}")
@@ -178,7 +197,7 @@ def main():
         if args.select == "pole":                 # validation pole term, on the layouts --select-classes names
             with torch.no_grad():
                 o = torch.cat([model.raw(x) for x, _, _ in vb.batches(256, False)])
-                num, den = PR.pole_term(o[sel_t], raw_va[sel_t], wt_va[sel_t], args.pole_match)
+                num, den = PR.pole_term(o[sel_t], raw_va[sel_t], wt_va[sel_t], match)
             hist[-1]["val_pole"] = float(num / den)
         hist[-1]["time_s"] = time.perf_counter() - t0
         crit = hist[-1]["val_pole"] if args.select == "pole" else mae
@@ -214,6 +233,7 @@ def main():
     if args.poles:
         with torch.no_grad():
             more["raw"] = np.concatenate([model.raw(x).cpu().numpy() for x, _, _ in vb.batches(256, False)])
+        more.update(n_poles=args.poles, fscale=args.fscale, exist=exist, pole_tol=args.pole_tol)
     np.savez(out / "val_pred.npz", name=val.name, f=full.f, true=t_va, pred=pv, **more)
     for k, v in res.items():
         if isinstance(v, dict) and "mae" in v:
