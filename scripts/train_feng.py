@@ -14,7 +14,7 @@ and scored (default connected). Every layout of those classes must have the same
 Scored alongside on the same validation layouts: the median training spectrum, the training layout
 nearest in parameter space, and for the poles, the median training poles.
 
-Run with the PyTorch venv (CPU is fine; a run takes minutes):
+Run with the PyTorch venv on the GPU (the default when there is one; on the CPU a run takes about 1.5 h):
   ~/pytorch/.venv/bin/python scripts/train_feng.py --data data/two_cut.h5 --out runs/feng/track_s0
 
 Writes into --out: model.pt (best validation epoch), history.csv, metrics.json, tracking.json and
@@ -56,16 +56,33 @@ def strong_poles(f, p, r, scale, min_weight=0.5):
 
 
 def pole_error_mhz(f, fitted, raws, K, scale):
-    """Mean distance (MHz) from each strong in-band fitted pole to the nearest strong predicted pole
-    (any predicted pole if none is strong). fitted: per layout (poles, residues); raws: (n, 4 K + 1)."""
-    errs = []
+    """Pole frequency errors (MHz) over the strong in-band fitted poles. fitted: per layout (poles,
+    residues); raws: (n, 4 K + 1).
+
+    nearest: distance to the nearest strong predicted pole (any predicted pole if none is strong).
+    Lenient: extra predicted poles cost nothing, so many poles across the band score well.
+    matched: one-to-one (Hungarian) assignment of fitted to predicted poles, every predicted pole used
+    at most once, as in the plan doc's best-assignment scores. Fitted poles left over when a layout
+    has more strong fitted poles than predicted ones are counted in unmatched, not in the mean.
+    extra: strong in-band predicted poles beyond the number of strong fitted ones, per layout."""
+    near, matched, unmatched, extra = [], [], 0, []
     for (p_t, r_t), raw in zip(fitted, raws):
         ft, _, _ = strong_poles(f, p_t, r_t, scale)
         p_p, r_p, _, _ = PR.unpack(raw, K)
-        _, fp, w = strong_poles(f, p_p, r_p, scale)
+        fs, fp, w = strong_poles(f, p_p, r_p, scale)
         cand = fp[w >= 0.5] if (w >= 0.5).any() else fp
-        errs += [np.abs(cand - x).min() / 1e6 for x in ft]
-    return float(np.mean(errs)) if errs else float("nan")
+        near += [np.abs(cand - x).min() / 1e6 for x in ft]
+        extra.append(max(len(fs) - len(ft), 0))
+        if len(ft):
+            cost = np.abs(ft[:, None] - fp[None]) / 1e6
+            if len(ft) <= len(fp):
+                matched += cost[np.arange(len(ft)), PR.assign(cost)].tolist()
+            else:
+                matched += cost.T[np.arange(len(fp)), PR.assign(cost.T)].tolist()
+                unmatched += len(ft) - len(fp)
+    mean = lambda v: float(np.mean(v)) if v else float("nan")
+    return {"nearest": mean(near), "matched": mean(matched), "unmatched": unmatched,
+            "extra_per_layout": mean(extra), "n_fitted": len(near)}
 
 
 def main():
@@ -80,7 +97,9 @@ def main():
     ap.add_argument("--mode", choices=("track", "brute"), default="track",
                     help="track: minimum order per layout, then pole splitting; brute: every layout at the highest order")
     ap.add_argument("--kmax", type=int, default=10, help="most pole pairs a fit may use")
-    ap.add_argument("--tol", type=float, default=0.01, help="mean complex fit error for the minimum order")
+    ap.add_argument("--tol", type=float, default=0.02,
+                    help="mean complex fit error for the minimum order (about the mesh noise floor, 0.019; "
+                         "a lower tol raises the order to follow mesh noise)")
     ap.add_argument("--fscale", type=float, default=0.3, help="1 + fscale (f / 3 GHz - 1); 0.3: Feng's 0.9 to 1.1")
     ap.add_argument("--hidden", type=int, nargs="+", default=[64, 64])
     ap.add_argument("--epochs-pre", type=int, default=3000, help="stage 1: on poles and residues (full batch)")
@@ -91,8 +110,11 @@ def main():
     ap.add_argument("--lr-refine", type=float, default=3e-4)
     ap.add_argument("--wd", type=float, default=0.0)
     ap.add_argument("--eval-every", type=int, default=20)
-    ap.add_argument("--device", default="cpu")
+    ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu",
+                    help="the GPU is 150 to 200 times faster here (complex decode, full batch)")
     args = ap.parse_args()
+    if args.epochs_pre <= 0 and args.epochs_refine <= 0:
+        ap.error("--epochs-pre and --epochs-refine cannot both be 0")
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     torch.manual_seed(args.seed)
@@ -198,6 +220,9 @@ def main():
         if stage == "pre":
             hist[-1]["end_of_stage"] = True
             pre_mae = hist[-1]["val_mae_db"]
+    if best[1] is None:                           # no finite validation error (a diverged run): keep the last state
+        log("warning: no epoch had a finite validation error; saving the last state")
+        best = (float("nan"), copy.deepcopy(model.state_dict()), ep)
     model.load_state_dict(best[1])
     torch.save({"model": best[1], "args": vars(args), "epoch": best[2], "f_hz": f, "n_poles": N}, out / "model.pt")
     with open(out / "history.csv", "w", newline="") as fh:
@@ -231,8 +256,9 @@ def main():
              fscale=args.fscale, exist=False, pole_tol=args.tol)
     for k in ("train", "val", "median_spectrum", "nearest_in_parameters"):
         print(f"{k:22s} mae={res[k]['mae']:.3f} dB, lin_mae={res[k]['lin_mae']:.4f}")
-    print(f"pole frequency error: model {res['pole_error_mhz']['model']:.0f} MHz, "
-          f"median training poles {res['pole_error_mhz']['median_training_poles']:.0f} MHz")
+    for k, v in res["pole_error_mhz"].items():
+        print(f"pole frequency error, {k:21s} matched {v['matched']:4.0f} MHz, nearest {v['nearest']:4.0f} MHz, "
+              f"extra strong poles per layout {v['extra_per_layout']:.2f}, unmatched {v['unmatched']} of {v['n_fitted']}")
 
 
 if __name__ == "__main__":

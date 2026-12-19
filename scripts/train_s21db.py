@@ -83,8 +83,9 @@ def main():
                     help="with --poles: fit every layout with exactly --poles pairs, or with the fewest pairs "
                          "(up to --poles) that reach --pole-tol; min gives every slot an existence logit and "
                          "matches fitted poles to slots by the Hungarian algorithm")
-    ap.add_argument("--pole-tol", type=float, default=0.01,
-                    help="with --pole-order min: mean complex fit error to reach (mesh noise floor about 0.019)")
+    ap.add_argument("--pole-tol", type=float, default=0.02,
+                    help="with --pole-order min: mean complex fit error to reach (about the mesh noise floor, 0.019; "
+                         "a lower tol raises the order to follow mesh noise)")
     ap.add_argument("--fscale", type=float, default=1.0,
                     help="with --poles: map the band to 1 + fscale (f / 3 GHz - 1); 0.3 gives Feng's 0.9 to 1.1")
     ap.add_argument("--select", choices=("curve", "pole"), default="curve",
