@@ -3,12 +3,15 @@
 With s = j f / 3 GHz, S21(s) = d + sum_k [r_k / (s - p_k) + conj(r_k) / (s - conj(p_k))], with
 K poles p_k = -sigma_k + j omega_k sorted by omega, complex residues r_k and a real constant d.
 Four pole pairs fit S21 of connected four-cut layouts over 2 to 4 GHz to 0.21 dB (mean, floored
-at -40 dB).
+at -40 dB). K = 4 is the knee: 3 pairs give 0.95 dB, 5 give 0.11 (200 four-cut layouts); the
+lowest of the 4 poles usually lies below the band and shapes the background.
 
 The network predicts 4 K + 1 raw numbers per layout: omega / 0.1 (from 1.0), ln(sigma) (from
 ln 0.02), asinh of Re and Im of rho = r / sigma (rho is about the peak height), and d.
 """
 from __future__ import annotations
+
+import itertools
 
 import numpy as np
 import torch
@@ -83,6 +86,22 @@ def decode(raw: torch.Tensor, f_hz: torch.Tensor) -> torch.Tensor:
     r = torch.complex(sigma * rho[:, :K], sigma * rho[:, K:])[..., None]
     s = 1j * (f_hz / F0).to(torch.complex64)
     return raw[:, -1:] + (r / (s - p) + r.conj() / (s - p.conj())).sum(dim=1)
+
+
+def pole_term(out: torch.Tensor, raw: torch.Tensor, wt: torch.Tensor, match: str = "slot", beta: float = 0.1):
+    """Weighted smooth L1 between predicted and fitted raw numbers (n, 4 K + 1); returns (sum, weight sum).
+
+    match "slot": predicted pole k against fitted pole k (both sorted by frequency in the targets).
+    match "best": per layout, the ordering of the predicted poles that costs least (K! orderings),
+    so a prediction is not charged for a pole that changed slot. The weights follow the fitted poles."""
+    n, K = out.shape[0], (out.shape[1] - 1) // 4
+    perms = torch.tensor(list(itertools.permutations(range(K))) if match == "best" else [list(range(K))],
+                         device=out.device)                                          # (m, K)
+    P, T, W = (z[:, :4 * K].reshape(n, 4, K) for z in (out, raw, wt))
+    cost = (nn.functional.smooth_l1_loss(P[:, :, perms], T[:, :, None, :].expand(-1, -1, len(perms), -1),
+                                         beta=beta, reduction="none") * W[:, :, None, :]).sum(dim=(1, 3))   # (n, m)
+    d = nn.functional.smooth_l1_loss(out[:, -1], raw[:, -1], beta=beta, reduction="none") * wt[:, -1]
+    return cost.min(dim=1).values.sum() + d.sum(), wt.sum()
 
 
 def curve_units(S: torch.Tensor) -> torch.Tensor:

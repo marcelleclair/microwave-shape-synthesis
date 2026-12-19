@@ -66,12 +66,22 @@ def main():
     ap.add_argument("--split-seed", type=int, default=0)
     ap.add_argument("--seed", type=int, default=0, help="model initialisation and batch order")
     ap.add_argument("--n-train", type=int, default=None, help="use only this many training layouts (drawn by --seed)")
+    ap.add_argument("--train-classes", nargs="+", choices=("connected", "coupled", "isolated"), default=None,
+                    help="train only on layouts of these connectivity classes (validation keeps every class)")
+    ap.add_argument("--select-classes", nargs="+", choices=("connected", "coupled", "isolated"), default=None,
+                    help="pick the best epoch on validation layouts of these classes only (default: --train-classes)")
     ap.add_argument("--arch", choices=("A", "D"), default="A", help="A: CNN on the mask; D: set transformer on the cuts")
     ap.add_argument("--target", choices=("db", "lin"), default="db", help="train on |S21| in dB or linear")
     ap.add_argument("--poles", type=int, default=0,
                     help="predict this many pole pairs and residues of S21 instead of the curve (0: the curve)")
     ap.add_argument("--pole-loss", choices=("pole", "curve", "both"), default="both",
                     help="with --poles: match the fitted poles and residues, the dB curve they give, or both")
+    ap.add_argument("--pole-match", choices=("slot", "best"), default="slot",
+                    help="with --poles: compare predicted and fitted poles slot by slot (sorted by frequency) "
+                         "or in the cheapest ordering per layout")
+    ap.add_argument("--select", choices=("curve", "pole"), default="curve",
+                    help="pick the best epoch on validation dB error of the curve, or (with --poles) on the "
+                         "validation pole term")
     ap.add_argument("--conn", action="store_true",
                     help="also give the network the connectivity class and narrowest port gap")
     ap.add_argument("--feed-map", action="store_true",
@@ -84,6 +94,8 @@ def main():
     args = ap.parse_args()
     if args.arch == "D" and args.feed_map:
         ap.error("--feed-map needs the CNN (--arch A)")
+    if args.select == "pole" and (not args.poles or args.pole_loss == "curve"):
+        ap.error("--select pole needs --poles with a pole term (--pole-loss pole or both)")
     if args.poles and args.target != "db":
         ap.error("--poles trains on dB curves only")
     out = Path(args.out)
@@ -94,6 +106,9 @@ def main():
 
     full = D.load(args.data)
     tr_idx, va_idx = D.split_by_layout(len(full), args.val_frac, args.split_seed)
+    args.select_classes = args.select_classes or args.train_classes
+    if args.train_classes:
+        tr_idx = tr_idx[np.isin(full.meta["class"][tr_idx], args.train_classes)]
     if args.n_train is not None:
         tr_idx = np.sort(np.random.default_rng(args.seed).permutation(tr_idx)[:args.n_train])
     train, val = full.subset(tr_idx), full.subset(va_idx)
@@ -114,12 +129,20 @@ def main():
     else:
         units, to_db = (t_tr + 20) / SCALE, lambda p: np.clip(p[:, 0] * SCALE - 20, args.floor, 0)
         val_mae = lambda p: float(np.abs(p - t_va).mean())
+    if args.select_classes:                       # pick the best epoch on validation layouts of these classes
+        sel, unit = np.isin(cls, args.select_classes), (lin if args.target == "lin" else lambda x: x)
+        val_mae = lambda p: float(np.abs(unit(p[sel]) - unit(t_va[sel])).mean())
     if args.poles:
         S = train.y[:, 2] + 1j * train.y[:, 3]
         raw, wt = PR.targets(full.f, S, args.poles)
         curve = PR.curve_units(torch.as_tensor(S)).numpy()
         units = np.concatenate([curve, raw, wt], axis=1)
         model = PR.PoleNet(model, full.f, np.median(raw[train.meta["class"] == "connected"], axis=0)).to(dev)
+        if args.select == "pole":
+            r, w = PR.targets(full.f, val.y[:, 2] + 1j * val.y[:, 3], args.poles)
+            raw_va, wt_va = (torch.as_tensor(z, device=dev) for z in (r, w))
+            sel_t = torch.as_tensor(np.isin(cls, args.select_classes) if args.select_classes else np.ones(len(cls), bool),
+                                    device=dev)
     tb.y = torch.as_tensor(units, dtype=torch.float32, device=dev)
     smooth_l1 = torch.nn.functional.smooth_l1_loss
 
@@ -129,7 +152,8 @@ def main():
         if args.pole_loss != "pole":
             loss = loss + smooth_l1(PR.curve_units(PR.decode(out, model.f)), curve, beta=0.1)
         if args.pole_loss != "curve":
-            loss = loss + (smooth_l1(out, raw, beta=0.1, reduction="none") * wt).sum() / wt.sum()
+            num, den = PR.pole_term(out, raw, wt, args.pole_match)
+            loss = loss + num / den
         return loss
     print(f"{len(train)} train, {len(val)} val; {sum(p.numel() for p in model.parameters()) / 1e6:.2f} M parameters on {dev}")
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.wd)
@@ -150,12 +174,21 @@ def main():
             sched.step()
             parts.append(loss.item())
         mae = val_mae(to_db(predict(model, vb)))
-        hist.append({"epoch": ep, "loss": np.mean(parts), f"val_mae_{args.target}": mae, "time_s": time.perf_counter() - t0})
-        if mae < best[0]:
-            best = (mae, ep)
+        hist.append({"epoch": ep, "loss": np.mean(parts), f"val_mae_{args.target}": mae})
+        if args.select == "pole":                 # validation pole term, on the layouts --select-classes names
+            with torch.no_grad():
+                o = torch.cat([model.raw(x) for x, _, _ in vb.batches(256, False)])
+                num, den = PR.pole_term(o[sel_t], raw_va[sel_t], wt_va[sel_t], args.pole_match)
+            hist[-1]["val_pole"] = float(num / den)
+        hist[-1]["time_s"] = time.perf_counter() - t0
+        crit = hist[-1]["val_pole"] if args.select == "pole" else mae
+        if crit < best[0]:
+            best = (crit, ep)
             torch.save({"model": model.state_dict(), "args": vars(args), "epoch": ep, "f_hz": full.f}, out / "model.pt")
         if ep == 1 or ep % 10 == 0 or ep == args.epochs:
-            print(f"epoch {ep:4d} loss {np.mean(parts):.4f} val MAE {mae:.3f} {args.target} best {best[0]:.3f}@{best[1]} "
+            print(f"epoch {ep:4d} loss {np.mean(parts):.4f} val MAE {mae:.3f} {args.target} "
+                  + (f"val pole {hist[-1]['val_pole']:.4f} " if args.select == "pole" else "")
+                  + f"best {best[0]:.3f}@{best[1]} "
                   f"{hist[-1]['time_s']:.0f}s", flush=True)
     with open(out / "history.csv", "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=list(hist[0]))
