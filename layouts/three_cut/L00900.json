@@ -1,0 +1,32 @@
+{
+ "name": "L00900",
+ "cuts": [
+  {
+   "cx": 2.375,
+   "cy": -7.5,
+   "w": 25.25,
+   "h": 15.0
+  },
+  {
+   "cx": -4.0,
+   "cy": 5.75,
+   "w": 1.0,
+   "h": 18.5
+  },
+  {
+   "cx": 1.625,
+   "cy": 3.625,
+   "w": 0.75,
+   "h": 20.75
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.5508333333333333,
+  "port_connected": false,
+  "port_gap_mm": 1.0,
+  "n_islands": 2
+ },
+ "bin": 2,
+ "class": "coupled",
+ "mask_key": "0fb1f230eedf81dea989c62b209e9d39b0aff957"
+}

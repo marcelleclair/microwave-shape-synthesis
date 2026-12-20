@@ -1,0 +1,32 @@
+{
+ "name": "L00907",
+ "cuts": [
+  {
+   "cx": -4.0,
+   "cy": 10.375,
+   "w": 22.0,
+   "h": 9.25
+  },
+  {
+   "cx": -0.75,
+   "cy": -2.875,
+   "w": 1.0,
+   "h": 24.25
+  },
+  {
+   "cx": 3.125,
+   "cy": -3.125,
+   "w": 13.75,
+   "h": 20.75
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.473125,
+  "port_connected": false,
+  "port_gap_mm": 1.0,
+  "n_islands": 2
+ },
+ "bin": 1,
+ "class": "coupled",
+ "mask_key": "956ca47b7e9e49a34310b02749aff100d336e5ad"
+}

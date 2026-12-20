@@ -1,0 +1,32 @@
+{
+ "name": "L00120",
+ "cuts": [
+  {
+   "cx": -2.375,
+   "cy": -2.25,
+   "w": 7.25,
+   "h": 25.5
+  },
+  {
+   "cx": 10.25,
+   "cy": -11.625,
+   "w": 9.5,
+   "h": 0.75
+  },
+  {
+   "cx": 1.375,
+   "cy": 14.75,
+   "w": 2.75,
+   "h": 0.5
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.7851388888888889,
+  "port_connected": true,
+  "port_gap_mm": 0.0,
+  "n_islands": 1
+ },
+ "bin": 5,
+ "class": "connected",
+ "mask_key": "15afd3098d3e1d67aeb6764c992e063ac1705931"
+}

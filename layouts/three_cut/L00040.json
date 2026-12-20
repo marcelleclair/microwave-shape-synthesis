@@ -1,0 +1,32 @@
+{
+ "name": "L00040",
+ "cuts": [
+  {
+   "cx": 10.875,
+   "cy": -6.125,
+   "w": 6.75,
+   "h": 10.25
+  },
+  {
+   "cx": -3.75,
+   "cy": 6.75,
+   "w": 2.5,
+   "h": 0.5
+  },
+  {
+   "cx": 13.375,
+   "cy": 6.5,
+   "w": 3.25,
+   "h": 1.0
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.918125,
+  "port_connected": true,
+  "port_gap_mm": 0.0,
+  "n_islands": 1
+ },
+ "bin": 7,
+ "class": "connected",
+ "mask_key": "00196f34270f3c63b19f22e230517a87e612e091"
+}

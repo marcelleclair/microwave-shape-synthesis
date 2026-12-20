@@ -1,0 +1,32 @@
+{
+ "name": "L00308",
+ "cuts": [
+  {
+   "cx": 2.75,
+   "cy": -2.125,
+   "w": 24.5,
+   "h": 7.25
+  },
+  {
+   "cx": 7.75,
+   "cy": -9.875,
+   "w": 14.5,
+   "h": 4.25
+  },
+  {
+   "cx": -7.625,
+   "cy": 1.5,
+   "w": 4.25,
+   "h": 5.0
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.7216666666666667,
+  "port_connected": false,
+  "port_gap_mm": null,
+  "n_islands": 1
+ },
+ "bin": 4,
+ "class": "isolated",
+ "mask_key": "024397e758dc403d6ee0990f0b40a3ef5874658b"
+}

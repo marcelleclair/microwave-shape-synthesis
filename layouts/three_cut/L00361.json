@@ -1,0 +1,32 @@
+{
+ "name": "L00361",
+ "cuts": [
+  {
+   "cx": -10.125,
+   "cy": 4.0,
+   "w": 8.75,
+   "h": 1.5
+  },
+  {
+   "cx": -2.625,
+   "cy": 7.625,
+   "w": 10.25,
+   "h": 0.75
+  },
+  {
+   "cx": 14.5,
+   "cy": -0.75,
+   "w": 1.0,
+   "h": 5.5
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.9707638888888889,
+  "port_connected": false,
+  "port_gap_mm": 1.0,
+  "n_islands": 1
+ },
+ "bin": 7,
+ "class": "coupled",
+ "mask_key": "50e190142a082d776a5d9cade5cdd424405f2093"
+}

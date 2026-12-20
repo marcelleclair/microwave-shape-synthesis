@@ -1,0 +1,32 @@
+{
+ "name": "L00410",
+ "cuts": [
+  {
+   "cx": 1.75,
+   "cy": -1.625,
+   "w": 0.5,
+   "h": 14.25
+  },
+  {
+   "cx": 2.125,
+   "cy": 0.875,
+   "w": 25.75,
+   "h": 17.75
+  },
+  {
+   "cx": 3.125,
+   "cy": -14.25,
+   "w": 4.25,
+   "h": 0.5
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.489375,
+  "port_connected": false,
+  "port_gap_mm": null,
+  "n_islands": 1
+ },
+ "bin": 2,
+ "class": "isolated",
+ "mask_key": "3c3baf57212d3ee6ec2eb7f141cbfd97b74a29df"
+}

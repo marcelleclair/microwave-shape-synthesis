@@ -1,0 +1,32 @@
+{
+ "name": "L00392",
+ "cuts": [
+  {
+   "cx": -8.75,
+   "cy": 2.25,
+   "w": 2.5,
+   "h": 1.0
+  },
+  {
+   "cx": -8.75,
+   "cy": -3.125,
+   "w": 0.5,
+   "h": 7.75
+  },
+  {
+   "cx": 5.375,
+   "cy": -4.5,
+   "w": 19.25,
+   "h": 21.0
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.54375,
+  "port_connected": false,
+  "port_gap_mm": null,
+  "n_islands": 1
+ },
+ "bin": 2,
+ "class": "isolated",
+ "mask_key": "053c93d41ab8b375698588ddd5e98a4a3cdd0e71"
+}

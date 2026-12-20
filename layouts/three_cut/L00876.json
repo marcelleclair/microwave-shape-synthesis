@@ -1,0 +1,32 @@
+{
+ "name": "L00876",
+ "cuts": [
+  {
+   "cx": -0.875,
+   "cy": -4.375,
+   "w": 24.75,
+   "h": 21.25
+  },
+  {
+   "cx": 11.125,
+   "cy": 1.75,
+   "w": 7.75,
+   "h": 0.5
+  },
+  {
+   "cx": -12.0,
+   "cy": 7.625,
+   "w": 1.0,
+   "h": 7.75
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.40784722222222225,
+  "port_connected": false,
+  "port_gap_mm": 0.5,
+  "n_islands": 2
+ },
+ "bin": 1,
+ "class": "coupled",
+ "mask_key": "06d2d4ae6a3a10db0a70776baee521b649b1bda3"
+}

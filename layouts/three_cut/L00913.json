@@ -1,0 +1,32 @@
+{
+ "name": "L00913",
+ "cuts": [
+  {
+   "cx": 3.25,
+   "cy": 8.25,
+   "w": 23.5,
+   "h": 13.5
+  },
+  {
+   "cx": -2.625,
+   "cy": -7.5,
+   "w": 23.25,
+   "h": 13.0
+  },
+  {
+   "cx": -12.625,
+   "cy": 0.5,
+   "w": 4.75,
+   "h": 0.5
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.3090277777777778,
+  "port_connected": true,
+  "port_gap_mm": 0.0,
+  "n_islands": 1
+ },
+ "bin": 0,
+ "class": "connected",
+ "mask_key": "8340fb566ba123d3fef8738aa430010660568bba"
+}

@@ -1,0 +1,32 @@
+{
+ "name": "L00662",
+ "cuts": [
+  {
+   "cx": -3.625,
+   "cy": -3.625,
+   "w": 16.75,
+   "h": 22.75
+  },
+  {
+   "cx": 11.75,
+   "cy": 13.125,
+   "w": 6.5,
+   "h": 1.25
+  },
+  {
+   "cx": 12.125,
+   "cy": 8.125,
+   "w": 2.75,
+   "h": 8.75
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.5408333333333334,
+  "port_connected": true,
+  "port_gap_mm": 0.0,
+  "n_islands": 1
+ },
+ "bin": 2,
+ "class": "connected",
+ "mask_key": "18a8ae50f0b14191e883060064594bdd53e2b29e"
+}

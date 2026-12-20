@@ -1,0 +1,32 @@
+{
+ "name": "L00460",
+ "cuts": [
+  {
+   "cx": 3.0,
+   "cy": -11.875,
+   "w": 24.0,
+   "h": 6.25
+  },
+  {
+   "cx": 7.125,
+   "cy": 4.125,
+   "w": 15.75,
+   "h": 6.25
+  },
+  {
+   "cx": -12.75,
+   "cy": 6.75,
+   "w": 4.5,
+   "h": 2.0
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.7139583333333334,
+  "port_connected": true,
+  "port_gap_mm": 0.0,
+  "n_islands": 1
+ },
+ "bin": 4,
+ "class": "connected",
+ "mask_key": "011b9e7b9897572529cd50c5570976ef764b8057"
+}

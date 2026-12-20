@@ -1,0 +1,32 @@
+{
+ "name": "L00726",
+ "cuts": [
+  {
+   "cx": -0.125,
+   "cy": -8.375,
+   "w": 17.25,
+   "h": 6.75
+  },
+  {
+   "cx": 2.625,
+   "cy": 3.625,
+   "w": 0.75,
+   "h": 22.75
+  },
+  {
+   "cx": 0.125,
+   "cy": -9.75,
+   "w": 14.75,
+   "h": 10.5
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.7929166666666667,
+  "port_connected": false,
+  "port_gap_mm": 0.75,
+  "n_islands": 2
+ },
+ "bin": 5,
+ "class": "coupled",
+ "mask_key": "2a16a87fe9f7b4670ef25b0624d09fec3095e501"
+}

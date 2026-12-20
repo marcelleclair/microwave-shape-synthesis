@@ -1,0 +1,32 @@
+{
+ "name": "L00541",
+ "cuts": [
+  {
+   "cx": 4.25,
+   "cy": 11.625,
+   "w": 2.5,
+   "h": 0.25
+  },
+  {
+   "cx": -11.125,
+   "cy": 4.625,
+   "w": 0.25,
+   "h": 20.75
+  },
+  {
+   "cx": 3.625,
+   "cy": -6.125,
+   "w": 21.75,
+   "h": 15.25
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.625,
+  "port_connected": true,
+  "port_gap_mm": 0.0,
+  "n_islands": 1
+ },
+ "bin": 3,
+ "class": "connected",
+ "mask_key": "2526d5d179d63d50ee8b7c8696fe2724d5a302ba"
+}

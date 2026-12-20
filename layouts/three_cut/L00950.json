@@ -1,0 +1,32 @@
+{
+ "name": "L00950",
+ "cuts": [
+  {
+   "cx": -1.125,
+   "cy": 5.125,
+   "w": 26.75,
+   "h": 18.25
+  },
+  {
+   "cx": -0.75,
+   "cy": -2.125,
+   "w": 28.5,
+   "h": 0.25
+  },
+  {
+   "cx": 12.25,
+   "cy": 12.0,
+   "w": 5.5,
+   "h": 1.0
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.45402777777777775,
+  "port_connected": false,
+  "port_gap_mm": 1.0,
+  "n_islands": 2
+ },
+ "bin": 1,
+ "class": "coupled",
+ "mask_key": "037cb5c8c51806d0aded27eb7fc7eddc9c1bbb14"
+}

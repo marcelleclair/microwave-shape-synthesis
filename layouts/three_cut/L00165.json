@@ -1,0 +1,32 @@
+{
+ "name": "L00165",
+ "cuts": [
+  {
+   "cx": -3.375,
+   "cy": -5.875,
+   "w": 21.75,
+   "h": 18.25
+  },
+  {
+   "cx": 2.25,
+   "cy": -3.25,
+   "w": 5.0,
+   "h": 14.5
+  },
+  {
+   "cx": 10.0,
+   "cy": 3.75,
+   "w": 7.0,
+   "h": 22.5
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.3917361111111111,
+  "port_connected": false,
+  "port_gap_mm": null,
+  "n_islands": 2
+ },
+ "bin": 1,
+ "class": "isolated",
+ "mask_key": "13667a034ed4f095b44bf59608ffb8d0f1fd5ae4"
+}

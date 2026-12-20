@@ -1,0 +1,32 @@
+{
+ "name": "L00365",
+ "cuts": [
+  {
+   "cx": 5.75,
+   "cy": 10.75,
+   "w": 18.5,
+   "h": 8.5
+  },
+  {
+   "cx": -1.0,
+   "cy": -14.0,
+   "w": 10.5,
+   "h": 1.0
+  },
+  {
+   "cx": -5.25,
+   "cy": 0.25,
+   "w": 19.5,
+   "h": 13.0
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.5341666666666667,
+  "port_connected": false,
+  "port_gap_mm": null,
+  "n_islands": 2
+ },
+ "bin": 2,
+ "class": "isolated",
+ "mask_key": "12f36c14933ab36d79318a80f566532781fb5e52"
+}

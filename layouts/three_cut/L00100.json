@@ -1,0 +1,32 @@
+{
+ "name": "L00100",
+ "cuts": [
+  {
+   "cx": -0.375,
+   "cy": -4.0,
+   "w": 0.25,
+   "h": 11.0
+  },
+  {
+   "cx": 12.125,
+   "cy": -3.625,
+   "w": 1.75,
+   "h": 22.75
+  },
+  {
+   "cx": 11.5,
+   "cy": -10.375,
+   "w": 7.0,
+   "h": 8.75
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.9016666666666666,
+  "port_connected": true,
+  "port_gap_mm": 0.0,
+  "n_islands": 2
+ },
+ "bin": 6,
+ "class": "connected",
+ "mask_key": "0bc2f9c8bda8b8be2f2b3ab6e9d10f07e857d043"
+}

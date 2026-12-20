@@ -1,0 +1,32 @@
+{
+ "name": "L00387",
+ "cuts": [
+  {
+   "cx": 14.75,
+   "cy": 2.875,
+   "w": 0.5,
+   "h": 18.75
+  },
+  {
+   "cx": -3.875,
+   "cy": 3.0,
+   "w": 5.25,
+   "h": 16.0
+  },
+  {
+   "cx": 4.75,
+   "cy": -2.625,
+   "w": 0.5,
+   "h": 3.25
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.8944444444444445,
+  "port_connected": false,
+  "port_gap_mm": 0.5,
+  "n_islands": 1
+ },
+ "bin": 6,
+ "class": "coupled",
+ "mask_key": "189349907a8cabf602919fa0592cd0769e1124bd"
+}

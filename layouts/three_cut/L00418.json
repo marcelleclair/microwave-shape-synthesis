@@ -1,0 +1,32 @@
+{
+ "name": "L00418",
+ "cuts": [
+  {
+   "cx": 1.5,
+   "cy": -4.375,
+   "w": 3.5,
+   "h": 3.75
+  },
+  {
+   "cx": -3.25,
+   "cy": 9.25,
+   "w": 22.5,
+   "h": 11.5
+  },
+  {
+   "cx": -10.0,
+   "cy": 12.25,
+   "w": 10.0,
+   "h": 1.0
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.6973611111111111,
+  "port_connected": true,
+  "port_gap_mm": 0.0,
+  "n_islands": 2
+ },
+ "bin": 4,
+ "class": "connected",
+ "mask_key": "0c7254d61d09400c857a130d57c9b48fe884e4dc"
+}

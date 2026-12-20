@@ -1,0 +1,32 @@
+{
+ "name": "L00393",
+ "cuts": [
+  {
+   "cx": 13.625,
+   "cy": -11.375,
+   "w": 2.75,
+   "h": 5.25
+  },
+  {
+   "cx": -4.375,
+   "cy": -2.375,
+   "w": 2.75,
+   "h": 0.75
+  },
+  {
+   "cx": 5.375,
+   "cy": 4.5,
+   "w": 16.75,
+   "h": 21.0
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.5908333333333333,
+  "port_connected": true,
+  "port_gap_mm": 0.0,
+  "n_islands": 1
+ },
+ "bin": 3,
+ "class": "connected",
+ "mask_key": "1973aed0aeae5cd3aaa5acc93174115f40b513bf"
+}

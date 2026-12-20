@@ -1,0 +1,32 @@
+{
+ "name": "L00824",
+ "cuts": [
+  {
+   "cx": -6.375,
+   "cy": 5.625,
+   "w": 0.75,
+   "h": 18.75
+  },
+  {
+   "cx": -8.625,
+   "cy": -7.25,
+   "w": 12.75,
+   "h": 1.0
+  },
+  {
+   "cx": 1.625,
+   "cy": -6.375,
+   "w": 22.25,
+   "h": 17.25
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.5568055555555556,
+  "port_connected": false,
+  "port_gap_mm": 0.75,
+  "n_islands": 3
+ },
+ "bin": 2,
+ "class": "coupled",
+ "mask_key": "1c08f1d69a56fb5ea5e4a890de3930d599181c3e"
+}

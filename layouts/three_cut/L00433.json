@@ -1,0 +1,32 @@
+{
+ "name": "L00433",
+ "cuts": [
+  {
+   "cx": -5.125,
+   "cy": 4.875,
+   "w": 11.75,
+   "h": 6.75
+  },
+  {
+   "cx": -0.25,
+   "cy": 0.0,
+   "w": 17.5,
+   "h": 0.5
+  },
+  {
+   "cx": 5.5,
+   "cy": -3.375,
+   "w": 19.0,
+   "h": 23.25
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.4538888888888889,
+  "port_connected": false,
+  "port_gap_mm": null,
+  "n_islands": 1
+ },
+ "bin": 1,
+ "class": "isolated",
+ "mask_key": "20da6b8925fbdf6a327f69d00745ed7b9afc4604"
+}
