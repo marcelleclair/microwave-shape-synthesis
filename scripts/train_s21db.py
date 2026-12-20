@@ -95,6 +95,11 @@ def main():
                     help="also give the network the connectivity class and narrowest port gap")
     ap.add_argument("--feed-map", action="store_true",
                     help="also give the network maps of the metal joined to port 1 and to port 2")
+    ap.add_argument("--cavity", action="store_true", help="option A only: give the head the cavity-model |S21| "
+                    "curve of the metal shape (surrogate/physics.py; cached in data/cache)")
+    ap.add_argument("--phys", default="", help="option A only: physics-informed input maps, comma-separated "
+                    "groups of surrogate/physics.py: geo (path length through the metal from each feed, and "
+                    "port to port), width (metal run lengths in x and y), gap (empty run lengths in x and y)")
     ap.add_argument("--epochs", type=int, default=300)
     ap.add_argument("--width", type=float, default=1.0, help="option A only: multiply every CNN stage width (32 to 256) by this")
     ap.add_argument("--batch", type=int, default=32)
@@ -102,6 +107,11 @@ def main():
     ap.add_argument("--wd", type=float, default=1e-4)
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = ap.parse_args()
+    args.phys = tuple(g for g in args.phys.split(",") if g)
+    assert not (args.cavity and (args.arch == "D" or args.poles)), "--cavity is for option A's curve output"
+    from surrogate.physics import GROUPS
+    assert set(args.phys) <= set(GROUPS), f"--phys groups: {', '.join(GROUPS)}"
+    assert not (args.phys and args.arch == "D"), "--phys is for option A"
     if args.arch == "D" and args.feed_map:
         ap.error("--feed-map needs the CNN (--arch A)")
     if args.select == "pole" and (not args.poles or args.pole_loss == "curve"):
@@ -131,8 +141,10 @@ def main():
         batcher, extra = D.RectBatcher, {"conn": args.conn}
         model = SetTransformerD(n_freq=n_f, n_feat=D.N_TOKEN_FEATURES + D.N_CONN * args.conn, n_out=1).to(dev)
     else:
-        batcher, extra = D.Batcher, {"conn": args.conn, "feed_map": args.feed_map}
-        model = CNNA(n_freq=n_f, in_ch=3 + D.N_CONN * args.conn + 2 * args.feed_map, n_out=1,
+        batcher, extra = D.Batcher, {"conn": args.conn, "feed_map": args.feed_map, "phys": args.phys,
+                                     "cavity": args.cavity}
+        model = CNNA(n_freq=n_f, in_ch=3 + D.N_CONN * args.conn + 2 * args.feed_map
+                     + sum(GROUPS[g] for g in args.phys), n_out=1, n_extra=(len(full.f) + 1) * args.cavity,
                      widths=tuple(round(w * args.width) for w in (32, 64, 128, 256, 256))).to(dev)
     tb, vb = batcher(train, dev, 0.5, 0.5, **extra), batcher(val, dev, **extra)
     if args.target == "lin":

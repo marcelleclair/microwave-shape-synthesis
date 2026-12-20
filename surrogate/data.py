@@ -99,16 +99,31 @@ def conn_features(split: Split) -> np.ndarray:
 class Batcher:
     """Holds a split on the device and yields augmented batches. With conn, the layout's
     connectivity features are added as N_CONN constant input channels. With feed_map, two more
-    channels mark the metal joined to port 1 and to port 2; a left-right flip swaps them."""
+    channels mark the metal joined to port 1 and to port 2; a left-right flip swaps them. With
+    phys (groups of surrogate.physics: geo, width, gap), the physics-informed maps follow. With
+    cavity, the cavity-model |S21| curve (F + 1 values, surrogate.physics.cavity_s21) is packed into
+    one last channel, after the flips: both flips leave it unchanged. CNNA(n_extra=F + 1) unpacks it."""
 
     def __init__(self, split: Split, device, p_yflip: float = 0.0, p_xflip: float = 0.0, conn: bool = False,
-                 feed_map: bool = False):
+                 feed_map: bool = False, phys: tuple[str, ...] = (), cavity: bool = False):
         self.conn = torch.as_tensor(conn_features(split), device=device) if conn else None
-        maps = split.mask[:, None]                                          # (n, 1 or 3, 120, 120)
+        maps = split.mask[:, None]                                          # (n, 1, 120, 120) and more
+        swaps = []
         if feed_map:
             maps = np.concatenate([maps, np.stack([feed_metal(m) for m in split.mask])], axis=1)
+            swaps.append((1, 2))
+        if phys:
+            from surrogate import physics as P                              # needs scipy
+            swaps += P.channel_swaps(phys, maps.shape[1])
+            maps = np.concatenate([maps, np.stack([P.phys_maps(m, phys) for m in split.mask])], axis=1)
         self.maps = torch.as_tensor(maps, dtype=torch.float32, device=device)
-        self.xflip_order = [0, 2, 1] if feed_map else [0]
+        self.cavity = None
+        if cavity:
+            from surrogate import physics as P
+            self.cavity = torch.as_tensor(P.cavity_features(split.mask, split.f), device=device)
+        self.xflip_order = list(range(maps.shape[1]))
+        for a, b in swaps:
+            self.xflip_order[a], self.xflip_order[b] = b, a
         self.y = torch.as_tensor(split.y, device=device)
         self.fixed = torch.as_tensor(fixed_channels(), device=device)
         self.p_yflip, self.p_xflip = p_yflip, p_xflip
@@ -121,6 +136,10 @@ class Batcher:
         parts = [maps, self.fixed.expand(len(maps), -1, -1, -1)]
         if self.conn is not None:
             parts.append(self.conn[idx][:, :, None, None].expand(-1, -1, N, N))
+        if self.cavity is not None:
+            packed = torch.zeros(len(maps), N * N, device=maps.device)
+            packed[:, :self.cavity.shape[1]] = self.cavity[idx]
+            parts.append(packed.view(-1, 1, N, N))
         return torch.cat(parts, dim=1)
 
     def batches(self, batch_size: int, shuffle: bool, gen: torch.Generator | None = None):

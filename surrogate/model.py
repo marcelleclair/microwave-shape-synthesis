@@ -26,7 +26,10 @@ class Block(nn.Module):
 
 class CNNA(nn.Module):
     def __init__(self, n_freq: int = 101, in_ch: int = 3, widths=(32, 64, 128, 256, 256),
-                 head: int = 512, dropout: float = 0.1, n_out: int = 4):
+                 head: int = 512, dropout: float = 0.1, n_out: int = 4, n_extra: int = 0):
+        """With n_extra, the input carries one more channel after the in_ch image channels: its first
+        n_extra values (flattened) are a vector, such as the cavity-model curve of data.Batcher, that
+        skips the convolutions and joins the head's input."""
         super().__init__()
         layers = [nn.Conv2d(in_ch, widths[0], 3, 1, 1, bias=False), nn.BatchNorm2d(widths[0]),
                   nn.ReLU(inplace=True)]
@@ -38,11 +41,15 @@ class CNNA(nn.Module):
         side = 120
         for _ in widths:
             side = (side + 1) // 2                     # 120 -> 60 -> 30 -> 15 -> 8 -> 4
-        self.head = nn.Sequential(nn.Flatten(), nn.Linear(c * side * side, head), nn.ReLU(inplace=True),
+        self.head = nn.Sequential(nn.Flatten(), nn.Linear(c * side * side + n_extra, head), nn.ReLU(inplace=True),
                                   nn.Dropout(dropout), nn.Linear(head, n_out * n_freq))
-        self.n_freq, self.n_out = n_freq, n_out
+        self.n_freq, self.n_out, self.n_extra = n_freq, n_out, n_extra
 
     def forward(self, x):
+        if self.n_extra:
+            extra = x[:, -1].flatten(1)[:, :self.n_extra]
+            h = torch.cat([self.encoder(x[:, :-1]).flatten(1), extra], dim=1)
+            return self.head[1:](h).view(-1, self.n_out, self.n_freq)
         return self.head(self.encoder(x)).view(-1, self.n_out, self.n_freq)
 
 
