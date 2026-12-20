@@ -96,6 +96,7 @@ def main():
     ap.add_argument("--feed-map", action="store_true",
                     help="also give the network maps of the metal joined to port 1 and to port 2")
     ap.add_argument("--epochs", type=int, default=300)
+    ap.add_argument("--width", type=float, default=1.0, help="option A only: multiply every CNN stage width (32 to 256) by this")
     ap.add_argument("--batch", type=int, default=32)
     ap.add_argument("--lr", type=float, default=1e-3)
     ap.add_argument("--wd", type=float, default=1e-4)
@@ -131,7 +132,8 @@ def main():
         model = SetTransformerD(n_freq=n_f, n_feat=D.N_TOKEN_FEATURES + D.N_CONN * args.conn, n_out=1).to(dev)
     else:
         batcher, extra = D.Batcher, {"conn": args.conn, "feed_map": args.feed_map}
-        model = CNNA(n_freq=n_f, in_ch=3 + D.N_CONN * args.conn + 2 * args.feed_map, n_out=1).to(dev)
+        model = CNNA(n_freq=n_f, in_ch=3 + D.N_CONN * args.conn + 2 * args.feed_map, n_out=1,
+                     widths=tuple(round(w * args.width) for w in (32, 64, 128, 256, 256))).to(dev)
     tb, vb = batcher(train, dev, 0.5, 0.5, **extra), batcher(val, dev, **extra)
     if args.target == "lin":
         units, to_db = (lin(t_tr) - 0.25) / LIN_SCALE, lambda p: np.clip(
