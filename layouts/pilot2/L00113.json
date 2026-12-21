@@ -1,0 +1,20 @@
+{
+ "name": "L00113",
+ "cuts": [
+  {
+   "cx": -5.875,
+   "cy": -10.0,
+   "w": 0.75,
+   "h": 4.0
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.9966666666666667,
+  "port_connected": true,
+  "port_gap_mm": 0.0,
+  "n_islands": 1
+ },
+ "bin": 7,
+ "class": "connected",
+ "mask_key": "1ef4fb5e704e9370b23aa32547cec0f28e1b88a4"
+}

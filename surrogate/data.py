@@ -45,6 +45,15 @@ class Split:
         return Split(self.name[idx], self.mask[idx], self.y[idx], self.f,
                      {k: v[idx] for k, v in self.meta.items()}, self.rects[idx])
 
+    def concat(self, other: "Split") -> "Split":
+        """Both sets' layouts together (same frequencies; meta keys present in both)."""
+        assert np.allclose(self.f, other.f)
+        keys = self.meta.keys() & other.meta.keys()
+        return Split(np.concatenate([self.name, other.name]), np.concatenate([self.mask, other.mask]),
+                     np.concatenate([self.y, other.y]), self.f,
+                     {k: np.concatenate([self.meta[k], other.meta[k]]) for k in keys},
+                     np.concatenate([self.rects, other.rects]))
+
 
 def load(path: str, drop_bad: bool = True) -> Split:
     """Read a packed set; by default drop runs that are not passive or hit the step cap."""
@@ -105,7 +114,7 @@ class Batcher:
     one last channel, after the flips: both flips leave it unchanged. CNNA(n_extra=F + 1) unpacks it."""
 
     def __init__(self, split: Split, device, p_yflip: float = 0.0, p_xflip: float = 0.0, conn: bool = False,
-                 feed_map: bool = False, phys: tuple[str, ...] = (), cavity: tuple[float, float] | None = None):
+                 feed_map: bool = False, phys: tuple[str, ...] = (), cavity: list[tuple[float, float]] | None = None):
         self.conn = torch.as_tensor(conn_features(split), device=device) if conn else None
         maps = split.mask[:, None]                                          # (n, 1, 120, 120) and more
         swaps = []
@@ -120,7 +129,8 @@ class Batcher:
         self.cavity = None
         if cavity:
             from surrogate import physics as P
-            self.cavity = torch.as_tensor(P.cavity_features(split.mask, split.f, *cavity), device=device)
+            self.cavity = torch.as_tensor(np.concatenate([P.cavity_features(split.mask, split.f, *c) for c in cavity],
+                                                         axis=1), device=device)
         self.xflip_order = list(range(maps.shape[1]))
         for a, b in swaps:
             self.xflip_order[a], self.xflip_order[b] = b, a

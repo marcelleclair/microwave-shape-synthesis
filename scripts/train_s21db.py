@@ -100,6 +100,10 @@ def main():
     ap.add_argument("--cavity-eps", type=float, default=3.5, help="cavity model effective permittivity")
     ap.add_argument("--cavity-q", type=float, default=30.0, help="cavity model Q of every mode (Q 10 matches "
                     "openEMS better alone but trains worse)")
+    ap.add_argument("--cavity-q2", type=float, default=None, help="also give a second cavity curve at this Q "
+                    "(same permittivity)")
+    ap.add_argument("--extra-data", default=None, help="another packed set whose layouts all join the training "
+                    "set; validation stays the --data split")
     ap.add_argument("--phys", default="", help="option A only: physics-informed input maps, comma-separated "
                     "groups of surrogate/physics.py: geo (path length through the metal from each feed, and "
                     "port to port), width (metal run lengths in x and y), gap (empty run lengths in x and y)")
@@ -135,19 +139,22 @@ def main():
     if args.n_train is not None:
         tr_idx = np.sort(np.random.default_rng(args.seed).permutation(tr_idx)[:args.n_train])
     train, val = full.subset(tr_idx), full.subset(va_idx)
+    if args.extra_data:
+        train = train.concat(D.load(args.extra_data))
     t_tr, t_va = s21_db(train.y, args.floor), s21_db(val.y, args.floor)
     cls = val.meta["class"]
     exist = args.pole_order == "min"
     match = "hungarian" if exist else args.pole_match
     n_f = (5 if exist else 4) * args.poles + 1 if args.poles else len(full.f)
+    cav = [(args.cavity_eps, q) for q in (args.cavity_q, args.cavity_q2) if q is not None] if args.cavity else None
     if args.arch == "D":
         batcher, extra = D.RectBatcher, {"conn": args.conn}
         model = SetTransformerD(n_freq=n_f, n_feat=D.N_TOKEN_FEATURES + D.N_CONN * args.conn, n_out=1).to(dev)
     else:
         batcher, extra = D.Batcher, {"conn": args.conn, "feed_map": args.feed_map, "phys": args.phys,
-                                     "cavity": (args.cavity_eps, args.cavity_q) if args.cavity else None}
+                                     "cavity": cav}
         model = CNNA(n_freq=n_f, in_ch=3 + D.N_CONN * args.conn + 2 * args.feed_map
-                     + sum(GROUPS[g] for g in args.phys), n_out=1, n_extra=(len(full.f) + 1) * args.cavity,
+                     + sum(GROUPS[g] for g in args.phys), n_out=1, n_extra=(len(full.f) + 1) * len(cav or ()),
                      widths=tuple(round(w * args.width) for w in (32, 64, 128, 256, 256))).to(dev)
     tb, vb = batcher(train, dev, 0.5, 0.5, **extra), batcher(val, dev, **extra)
     if args.target == "lin":

@@ -1,0 +1,32 @@
+{
+ "name": "L00504",
+ "cuts": [
+  {
+   "cx": 9.75,
+   "cy": -14.0,
+   "w": 5.0,
+   "h": 0.5
+  },
+  {
+   "cx": -14.625,
+   "cy": -4.375,
+   "w": 0.75,
+   "h": 21.25
+  },
+  {
+   "cx": -1.75,
+   "cy": -4.5,
+   "w": 10.5,
+   "h": 0.5
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.9736805555555555,
+  "port_connected": false,
+  "port_gap_mm": 0.75,
+  "n_islands": 1
+ },
+ "bin": 7,
+ "class": "coupled",
+ "mask_key": "04418e2f697861eae8c1b59a2d224d1fce43ee3d"
+}
