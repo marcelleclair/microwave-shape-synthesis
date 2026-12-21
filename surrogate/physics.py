@@ -121,64 +121,113 @@ def channel_swaps(groups: tuple[str, ...], offset: int) -> list[tuple[int, int]]
 # ---- cavity model: resonances of the metal shape ----
 
 C0 = 2.998e8
-EPS_EFF = 3.5                      # effective permittivity of a wide strip on RO4835 (eps_r 3.739, h 0.508 mm)
-CAVITY_Q = 30.0                    # loaded Q of every mode (a rough, fixed guess)
+# EPS 3.5 and Q 30. Tuning the curve alone against openEMS (300 connected training layouts each of
+# four_cut and pilot, no network) favoured EPS 3.4 and Q 10 (dB error 4.58 to 3.82 on four cuts), and a
+# width-dependent (Hammerstad) permittivity did no better than a uniform one. But the network trained
+# on the Q 10 curve was worse (connected val: four cuts 3.82 to 3.99 dB, three cuts 3.49 to 3.70):
+# broader peaks locate resonances less precisely. The feeds are one-pixel stubs on each side
+# (msyn.layout._with_feeds); runs before 20 Dec 2026 (c*_cav_s*, s21db_cav_s*) had none, and adding
+# them gives four cuts 3.82 to 3.81, three cuts 3.49 to 3.32 (c*_cav3_s*).
+EPS_EFF = 3.5                      # effective permittivity (RO4835: eps_r 3.739, h 0.508 mm)
+CAVITY_Q = 30.0                    # loaded Q of every mode
+GAP_ALPHA = 0.0                    # weight of the links across narrow gaps between different pieces of metal;
+# a negative result, off by default: on coupled layouts (S21 about -37 dB, near the -40 dB floor) its
+# curve matched openEMS worse than the median coupled spectrum at every alpha from 0.003 to 1, and it
+# hurt connected layouts by linking floating metal
+GAP_MAX_PX = 4                     # widest gap linked (1 mm, the coupled-class limit)
 CAVITY_K = 20                      # modes solved for; the 20th lies far above 4 GHz on these shapes
 CAVITY_FLOOR_DB = -60.0
 
 
-def cavity_modes(mask: np.ndarray, k: int = CAVITY_K):
+def _gap_links(mask: np.ndarray, max_px: int):
+    """Pairs of metal pixels facing each other straight across an empty run of at most max_px pixels
+    along x or y, on different pieces of metal (4-connected); returns (pixel a, pixel b, gap px)."""
+    from msyn.layout import label_islands
+    labels, _ = label_islands(mask)
+    out = []
+    for lab in (labels, labels.T):
+        for i, row in enumerate(lab):
+            metal = np.flatnonzero(row > 0)
+            if len(metal) < 2:
+                continue
+            g = np.diff(metal) - 1                                  # empty pixels between metal neighbours
+            k = np.flatnonzero((g > 0) & (g <= max_px))
+            a, b = metal[k], metal[k + 1]
+            k2 = row[a] != row[b]
+            for x0, x1, gg in zip(a[k2], b[k2], g[k][k2]):
+                out.append(((i, x0), (i, x1), gg) if lab is labels else ((x0, i), (x1, i), gg))
+    return out
+
+
+def cavity_modes(mask: np.ndarray, k: int = CAVITY_K, eps: float = EPS_EFF, gap_alpha: float = GAP_ALPHA):
     """Cavity model of the metal as a microstrip resonator: eigenmodes of the 2-D Helmholtz equation
-    on the metal pixels with open (magnetic-wall) edges, i.e. the Neumann graph Laplacian. Returns the
-    mode frequencies (Hz) and each mode's summed amplitude at the feed-1 and feed-2 edge pixels."""
+    on the metal pixels with open (magnetic-wall) edges, i.e. the Neumann graph Laplacian. The feed
+    lines are included as a one-pixel stub outside each edge (as in msyn.layout's connectivity), and
+    the modes' amplitudes are read there. With gap_alpha, metal pixels facing each other across a gap
+    of at most GAP_MAX_PX between different pieces of metal (feeds included) are linked with weight
+    gap_alpha / gap width (a crude series capacitance), so modes can span gap-coupled pieces. Returns
+    the mode frequencies (Hz) and each mode's summed amplitude at feed 1 and at feed 2."""
     from scipy.sparse import diags
     from scipy.sparse.linalg import eigsh
-    m = mask.astype(bool)
-    idx = -np.ones((N, N), int)
+    from msyn.layout import _with_feeds
+    pm = _with_feeds(mask.astype(np.uint8), 2)
+    H, W = pm.shape
+    m = pm.astype(bool)
+    idx = -np.ones((H, W), int)
     idx[m] = np.arange(m.sum())
     r, c = [], []
     for dy, dx in ((0, 1), (1, 0)):
-        a = m[:N - dy, :N - dx] & m[dy:, dx:]
-        r.append(idx[:N - dy, :N - dx][a])
+        a = m[:H - dy, :W - dx] & m[dy:, dx:]
+        r.append(idx[:H - dy, :W - dx][a])
         c.append(idx[dy:, dx:][a])
     r, c, n = np.concatenate(r), np.concatenate(c), int(m.sum())
-    if n < 4:
-        return np.zeros(0), np.zeros(0), np.zeros(0)
-    A = coo_matrix((np.ones(2 * len(r)), (np.r_[r, c], np.r_[c, r])), shape=(n, n)).tocsr()
+    w = np.ones(len(r))
+    if gap_alpha > 0:
+        links = _gap_links(pm, GAP_MAX_PX)
+        if links:
+            r = np.r_[r, [idx[p] for p, _, _ in links]]
+            c = np.r_[c, [idx[q] for _, q, _ in links]]
+            w = np.r_[w, [gap_alpha / g for _, _, g in links]]
+    A = coo_matrix((np.r_[w, w], (np.r_[r, c], np.r_[c, r])), shape=(n, n)).tocsr()
     L = diags(np.asarray(A.sum(1)).ravel()) - A
     lam, vec = eigsh(L, k=min(k, n - 2), sigma=-1e-3, which="LM")
-    fm = C0 / (2 * np.pi * np.sqrt(EPS_EFF)) * np.sqrt(np.maximum(lam, 0)) / (PIXEL_MM * 1e-3)
-    rows = np.arange(N)[FEED_ROWS]
-    p1, p2 = idx[rows, 0], idx[rows, N - 1]
-    a1 = vec[p1[p1 >= 0]].sum(0) if (p1 >= 0).any() else np.zeros(len(lam))
-    a2 = vec[p2[p2 >= 0]].sum(0) if (p2 >= 0).any() else np.zeros(len(lam))
-    return fm, a1, a2
+    fm = C0 / (2 * np.pi * np.sqrt(eps)) * np.sqrt(np.maximum(lam, 0)) / (PIXEL_MM * 1e-3)
+    rows = np.arange(H)[FEED_ROWS]
+    return fm, vec[idx[rows, 0]].sum(0), vec[idx[rows, W - 1]].sum(0)
 
 
-def cavity_s21(mask: np.ndarray, f_hz: np.ndarray) -> np.ndarray:
+def cavity_curve(fm, a1, a2, f_hz: np.ndarray, q: float = CAVITY_Q) -> np.ndarray:
+    """|S21| of the cavity model up to a constant: sum over modes of a1 a2 / (fm^2 - f^2 + j f fm / Q)."""
+    w = f_hz[:, None]
+    if not len(fm):
+        return 0 * f_hz
+    return np.abs(((a1 * a2)[None] / (fm[None] ** 2 - w ** 2 + 1j * w * fm[None] / q)).sum(1))
+
+
+def cavity_s21(mask: np.ndarray, f_hz: np.ndarray, eps: float = EPS_EFF, q: float = CAVITY_Q,
+               gap_alpha: float = GAP_ALPHA) -> np.ndarray:
     """(F + 1,) float32: the cavity model's |S21| shape in dB relative to its peak in the band, floored at
     CAVITY_FLOOR_DB, over 40; then log10 of the peak + 20 (connected layouts: about -1 to 0). All zero when
-    the feeds share no mode (not joined by metal): the cavity model has no coupling to offer there."""
-    fm, a1, a2 = cavity_modes(mask)
-    w = f_hz[:, None]
-    z = np.abs(((a1 * a2)[None] / (fm[None] ** 2 - w ** 2 + 1j * w * fm[None] / CAVITY_Q)).sum(1)) if len(fm) else 0 * f_hz
+    the feeds share no mode (not joined by metal, nor by a linked gap): no coupling to offer there."""
+    z = cavity_curve(*cavity_modes(mask, eps=eps, gap_alpha=gap_alpha), f_hz, q)
     peak = z.max()
-    if not peak > 1e-25:                       # feeds on different metal: only numerical noise
+    if not peak > 1e-25:                       # feeds on unlinked metal: only numerical noise
         return np.zeros(len(f_hz) + 1, np.float32)
     db = np.maximum(20 * np.log10(z / peak + 1e-12), CAVITY_FLOOR_DB)
     return np.append(db / 40, np.log10(peak) + 20).astype(np.float32)          # peak about 1e-21 to 1e-20 / Hz^2
 
 
-def cavity_features(masks: np.ndarray, f_hz: np.ndarray, cache_dir: str | None = "data/cache") -> np.ndarray:
+def cavity_features(masks: np.ndarray, f_hz: np.ndarray, eps: float = EPS_EFF, q: float = CAVITY_Q,
+                     gap_alpha: float = GAP_ALPHA, cache_dir: str | None = "data/cache") -> np.ndarray:
     """(n, F + 1) cavity_s21 of every mask, cached on disk by a hash of the masks, f and settings."""
     import hashlib
     from pathlib import Path
     key = hashlib.sha1(np.ascontiguousarray(masks).tobytes() + np.asarray(f_hz, np.float64).tobytes()
-                       + repr((EPS_EFF, CAVITY_Q, CAVITY_K, CAVITY_FLOOR_DB)).encode()).hexdigest()[:16]
+                       + repr(('feeds', eps, q, CAVITY_K, CAVITY_FLOOR_DB, gap_alpha, GAP_MAX_PX)).encode()).hexdigest()[:16]
     path = Path(cache_dir) / f"cavity_{key}.npy" if cache_dir else None
     if path is not None and path.exists():
         return np.load(path)
-    out = np.stack([cavity_s21(m, f_hz) for m in masks])
+    out = np.stack([cavity_s21(m, f_hz, eps, q, gap_alpha) for m in masks])
     if path is not None:
         path.parent.mkdir(parents=True, exist_ok=True)
         np.save(path, out)

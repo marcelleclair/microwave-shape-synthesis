@@ -97,6 +97,9 @@ def main():
                     help="also give the network maps of the metal joined to port 1 and to port 2")
     ap.add_argument("--cavity", action="store_true", help="option A only: give the head the cavity-model |S21| "
                     "curve of the metal shape (surrogate/physics.py; cached in data/cache)")
+    ap.add_argument("--cavity-eps", type=float, default=3.5, help="cavity model effective permittivity")
+    ap.add_argument("--cavity-q", type=float, default=30.0, help="cavity model Q of every mode (Q 10 matches "
+                    "openEMS better alone but trains worse)")
     ap.add_argument("--phys", default="", help="option A only: physics-informed input maps, comma-separated "
                     "groups of surrogate/physics.py: geo (path length through the metal from each feed, and "
                     "port to port), width (metal run lengths in x and y), gap (empty run lengths in x and y)")
@@ -142,7 +145,7 @@ def main():
         model = SetTransformerD(n_freq=n_f, n_feat=D.N_TOKEN_FEATURES + D.N_CONN * args.conn, n_out=1).to(dev)
     else:
         batcher, extra = D.Batcher, {"conn": args.conn, "feed_map": args.feed_map, "phys": args.phys,
-                                     "cavity": args.cavity}
+                                     "cavity": (args.cavity_eps, args.cavity_q) if args.cavity else None}
         model = CNNA(n_freq=n_f, in_ch=3 + D.N_CONN * args.conn + 2 * args.feed_map
                      + sum(GROUPS[g] for g in args.phys), n_out=1, n_extra=(len(full.f) + 1) * args.cavity,
                      widths=tuple(round(w * args.width) for w in (32, 64, 128, 256, 256))).to(dev)
