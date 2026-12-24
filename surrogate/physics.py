@@ -257,25 +257,46 @@ def _by_layout(masks, f_hz, kind: str, settings: tuple, curve, cache_dir) -> np.
 
 # ---- cavity model with capacitive gaps and 50-ohm ports ----
 
-# Set on training layouts only (120 strong coupled, 60 weak, 60 connected). The gap strength is about
-# twice the textbook value. The links act on the capacitance side of the eigenproblem: the links of
+# Two variants, both set on training layouts only (about 100 strong coupled, 60 to 80 connected, 30 to 60 weak):
+#   plain   no edge fields (runs s21db_strong_port*_s*);
+#   fringe  every open edge gets the capacitance of a strip `fringe` mm wide, less where other metal is
+#           close (factor 1 / (1 + h/s tanh(8 s/h)), s the gap), and carries extra current along itself,
+#           edge_current times that of such a strip (current crowds at the edges). Without the extra current,
+#           fringing makes the curve worse.
+# gap multiplies the textbook gap capacitance; q covers losses other than the ports. The links act on the capacitance side of the eigenproblem: the links of
 # cavity_modes (gap_alpha) are on the stiffness side, i.e. inductive, which fuses the pieces instead.
-PORT_EPS = 3.35
-PORT_Q = 30.0                      # losses other than the ports, which are modelled
-PORT_GAP = 2.0                     # multiplies the textbook gap capacitance
+PORT_MODELS = {"plain": dict(eps=3.35, q=30.0, gap=2.0, fringe=0.0, edge_current=0.0),
+               "fringe": dict(eps=3.4, q=50.0, gap=3.0, fringe=0.4, edge_current=1.6)}
 PORT_GAP_MAX_PX = 8                # widest gap linked, 2 mm; the coupling decays as exp(-pi s / 2h)
 PORT_K = 20
 SUB_H = 0.508e-3                   # substrate height, m
 Z0 = 50.0
 
 
-def port_modes(mask: np.ndarray, gap: float = PORT_GAP, k: int = PORT_K):
+def _open_faces(ix: np.ndarray, x_axis: bool):
+    """For the two directions along axis 1 of a pixel index map (-1 = empty): (open edge faces, mm to the
+    next metal). The outer faces of the feed stubs (x_axis) are the port planes, not open edges."""
+    metal, pos = ix >= 0, np.arange(ix.shape[1])
+    far = 10 ** 6
+    nxt = np.minimum.accumulate(np.where(metal, pos, far)[:, ::-1], axis=1)[:, ::-1]
+    prv = np.maximum.accumulate(np.where(metal, pos, -far), axis=1)
+    right, left = np.full(ix.shape, far), np.full(ix.shape, far)
+    right[:, :-1] = nxt[:, 1:] - pos[:-1] - 1
+    left[:, 1:] = pos[1:] - prv[:, :-1] - 1
+    for empty, end in ((right, -1), (left, 0)):
+        face = metal & (empty > 0)
+        if x_axis:
+            face[:, end] = False
+        yield face, np.clip(empty, 1, 400) * PIXEL_MM
+
+
+def port_modes(mask: np.ndarray, gap: float, fringe: float = 0.0, edge_current: float = 0.0, k: int = PORT_K):
     """Eigenmodes of the metal pixels, L u = lam M u: L is the Neumann graph Laplacian (sheet
     inductance), M the identity (capacitance to ground) plus the capacitance across gaps between
-    separate pieces of metal, a graph Laplacian too. Gap capacitance per length over eps:
+    separate pieces of metal, a graph Laplacian too; fringe and edge_current as in PORT_MODELS. Gap capacitance per length over eps:
     gap / pi ln coth(pi s / 4h), the gap term of coupled microstrip lines. Modes are normalised to M.
     Returns lam and each mode's mean amplitude over the feed at port 1 and at port 2."""
-    from scipy.sparse import diags, identity
+    from scipy.sparse import diags
     from scipy.sparse.linalg import eigsh
     from msyn.layout import _with_feeds, label_islands
     pm = _with_feeds(mask.astype(np.uint8), 2)
@@ -291,20 +312,26 @@ def port_modes(mask: np.ndarray, gap: float = PORT_GAP, k: int = PORT_K):
         A = coo_matrix((np.r_[w, w], (np.r_[r, c], np.r_[c, r])), shape=(n, n)).tocsr()
         return diags(np.asarray(A.sum(1)).ravel()) - A
 
-    metal, gaps = [], []
+    metal, gaps, ground = [], [], np.ones(n)
     for ix in (idx, idx.T):
         line, pos = np.nonzero(ix >= 0)
         g = np.diff(pos) - 1
         same = np.diff(line) == 0
         p, q = ix[line[:-1], pos[:-1]], ix[line[1:], pos[1:]]
         t = same & (g == 0)
-        metal.append((p[t], q[t]))
+        metal.append((p[t], q[t], np.ones(t.sum())))
         t = same & (g > 0) & (g <= PORT_GAP_MAX_PX) & (piece[p] != piece[q])
         gaps.append((p[t], q[t], g[t]))
-    r, c = (np.concatenate(v) for v in zip(*metal))
-    L = laplacian(r, c, np.ones(len(r)))
+        if fringe > 0:
+            h = SUB_H * 1e3
+            for face, s in _open_faces(ix, x_axis=ix is idx):
+                extra = np.where(face, fringe / PIXEL_MM / (1 + h / s * np.tanh(8 * s / h)), 0)
+                ground[ix[face]] += extra[face]
+                t = face[:-1] & face[1:]               # neighbours along the edge
+                metal.append((ix[:-1][t], ix[1:][t], edge_current * np.minimum(extra[:-1], extra[1:])[t]))
+    L = laplacian(*(np.concatenate(v) for v in zip(*metal)))
     r, c, g = (np.concatenate(v) for v in zip(*gaps))
-    M = identity(n, format="csc")
+    M = diags(ground).tocsc()
     if len(g):
         cap = gap / np.pi * np.log(1 / np.tanh(np.pi * g * a_m / (4 * SUB_H))) * SUB_H / a_m
         M = (M + laplacian(r, c, cap)).tocsc()
@@ -313,22 +340,23 @@ def port_modes(mask: np.ndarray, gap: float = PORT_GAP, k: int = PORT_K):
     return lam, u[idx[rows, 0]].mean(0), u[idx[rows, -1]].mean(0)
 
 
-def port_s21(mask: np.ndarray, f_hz: np.ndarray, eps: float = PORT_EPS, q: float = PORT_Q,
-             gap: float = PORT_GAP) -> np.ndarray:
+def port_s21(mask: np.ndarray, f_hz: np.ndarray, model: str = "fringe") -> np.ndarray:
     """(F,) complex S21 between Z0 ports: the modes give the 2 x 2 impedance matrix, which gives S.
     Unlike cavity_s21 its level is absolute, and it is not zero for coupled layouts."""
-    lam, a1, a2 = port_modes(mask, gap)
+    p = PORT_MODELS[model]
+    lam, a1, a2 = port_modes(mask, p["gap"], p["fringe"], p["edge_current"])
     w = 2 * np.pi * np.asarray(f_hz, np.float64)[:, None]
-    k2 = (w / C0 * PIXEL_MM * 1e-3) ** 2 * eps * (1 - 1j / q)
+    k2 = (w / C0 * PIXEL_MM * 1e-3) ** 2 * p["eps"] * (1 - 1j / p["q"])
     d = 1j * w * 4e-7 * np.pi * SUB_H / (lam[None] - k2)
     z11, z22, z21 = (d * a1 * a1).sum(1), (d * a2 * a2).sum(1), (d * a1 * a2).sum(1)
     return 2 * Z0 * z21 / ((z11 + Z0) * (z22 + Z0) - z21 ** 2)
 
 
-def port_features(masks: np.ndarray, f_hz: np.ndarray, cache_dir: str | None = "data/cache") -> np.ndarray:
+def port_features(masks: np.ndarray, f_hz: np.ndarray, model: str = "fringe",
+                  cache_dir: str | None = "data/cache") -> np.ndarray:
     """(n, F + 1) |S21| of port_s21 in dB floored at CAVITY_FLOOR_DB, over 40, then its peak; cached."""
     def curve(m):
-        db = np.maximum(20 * np.log10(np.abs(port_s21(m, f_hz)) + 1e-12), CAVITY_FLOOR_DB) / 40
+        db = np.maximum(20 * np.log10(np.abs(port_s21(m, f_hz, model)) + 1e-12), CAVITY_FLOOR_DB) / 40
         return np.append(db, db.max()).astype(np.float32)
-    return _by_layout(masks, f_hz, "port", (PORT_EPS, PORT_Q, PORT_GAP, PORT_GAP_MAX_PX, PORT_K, SUB_H, Z0,
+    return _by_layout(masks, f_hz, "port", (sorted(PORT_MODELS[model].items()), PORT_GAP_MAX_PX, PORT_K, SUB_H, Z0,
                                             CAVITY_FLOOR_DB), curve, cache_dir)

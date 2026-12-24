@@ -108,8 +108,10 @@ def main():
                     "openEMS better alone but trains worse)")
     ap.add_argument("--cavity-q2", type=float, default=None, help="also give a second cavity curve at this Q "
                     "(same permittivity)")
-    ap.add_argument("--port-cavity", action="store_true", help="option A only: give the head the |S21| curve of "
-                    "the cavity model with capacitive gaps and 50-ohm ports too (not zero for coupled layouts)")
+    ap.add_argument("--port-cavity", nargs="?", const="fringe", choices=("plain", "fringe"),
+                    default=None, help="option A only: give the head the |S21| curve of "
+                    "the cavity model with capacitive gaps and 50-ohm ports too (not zero for coupled layouts); "
+                    "fringe (default) models the edge fields, plain does not")
     ap.add_argument("--extra-data", default=None, help="another packed set whose layouts all join the training "
                     "set; validation stays the --data split")
     ap.add_argument("--second-data", default=None, help="another packed set with a validation part of its own: "
@@ -183,7 +185,7 @@ def main():
         batcher, extra = D.Batcher, {"conn": args.conn, "feed_map": args.feed_map, "phys": args.phys,
                                      "cavity": cav, "gap_lw": args.gap_lw, "port_cavity": args.port_cavity}
         model = CNNA(n_freq=n_f, in_ch=3 + D.N_CONN * args.conn + args.gap_lw + 2 * args.feed_map
-                     + sum(GROUPS[g] for g in args.phys), n_out=1, n_extra=(len(full.f) + 1) * (len(cav or ()) + args.port_cavity),
+                     + sum(GROUPS[g] for g in args.phys), n_out=1, n_extra=(len(full.f) + 1) * (len(cav or ()) + bool(args.port_cavity)),
                      widths=tuple(round(w * args.width) for w in (32, 64, 128, 256, 256))).to(dev)
     tb, vb = batcher(train, dev, 0.5, 0.5, **extra), batcher(val, dev, **extra)
     if args.target == "lin":

@@ -119,11 +119,11 @@ class Batcher:
     phys (groups of surrogate.physics: geo, width, gap), the physics-informed maps follow. With
     cavity = (effective permittivity, Q), the cavity-model |S21| curve (F + 1 values, surrogate.physics.cavity_s21) is packed into
     one last channel, after the flips: both flips leave it unchanged. CNNA(n_extra=F + 1) unpacks it.
-    port_cavity appends the curve of surrogate.physics.port_s21 (F + 1 more values) in the same way."""
+    port_cavity (a name in surrogate.physics.PORT_MODELS) appends the curve of port_s21 (F + 1 more values) in the same way."""
 
     def __init__(self, split: Split, device, p_yflip: float = 0.0, p_xflip: float = 0.0, conn: bool = False,
                  feed_map: bool = False, phys: tuple[str, ...] = (), cavity: list[tuple[float, float]] | None = None,
-                 gap_lw: bool = False, port_cavity: bool = False):
+                 gap_lw: bool = False, port_cavity: str | None = None):
         self.conn = torch.as_tensor(conn_features(split, gap_lw), device=device) if conn else None
         maps = split.mask[:, None]                                          # (n, 1, 120, 120) and more
         swaps = []
@@ -140,7 +140,7 @@ class Batcher:
             from surrogate import physics as P
             curves = [P.cavity_features(split.mask, split.f, *c) for c in cavity or ()]
             if port_cavity:
-                curves.append(P.port_features(split.mask, split.f))
+                curves.append(P.port_features(split.mask, split.f, port_cavity))
             self.cavity = torch.as_tensor(np.concatenate(curves, axis=1), device=device)
         self.xflip_order = list(range(maps.shape[1]))
         for a, b in swaps:
