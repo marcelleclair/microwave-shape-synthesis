@@ -11,7 +11,8 @@ Run with the PyTorch venv:
   ~/pytorch/.venv/bin/python scripts/train_s21db.py --data data/pilot.h5 --out runs/surrogate/s21db_s0 \
       --compare runs/surrogate/a2_s0 runs/surrogate/b2_s0
 
-Writes into --out: model.pt (best validation epoch), history.csv, metrics.json, val_pred.npz.
+Writes into --out: model.pt (best validation epoch), history.csv, metrics.json, val_pred.npz
+(and val2_pred.npz with --second-data).
 """
 from __future__ import annotations
 
@@ -109,6 +110,11 @@ def main():
                     "(same permittivity)")
     ap.add_argument("--extra-data", default=None, help="another packed set whose layouts all join the training "
                     "set; validation stays the --data split")
+    ap.add_argument("--second-data", default=None, help="another packed set with a validation part of its own: "
+                    "--second-val-frac of it (by --split-seed) is scored as val2 and never trained on; the best "
+                    "epoch is still picked on the --data split")
+    ap.add_argument("--second-val-frac", type=float, default=0.2)
+    ap.add_argument("--second-train", action="store_true", help="train on the rest of --second-data too")
     ap.add_argument("--phys", default="", help="option A only: physics-informed input maps, comma-separated "
                     "groups of surrogate/physics.py: geo (path length through the metal from each feed, and "
                     "port to port), width (metal run lengths in x and y), gap (empty run lengths in x and y)")
@@ -148,6 +154,14 @@ def main():
     train, val = full.subset(tr_idx), full.subset(va_idx)
     if args.extra_data:
         train = train.concat(D.load(args.extra_data))
+    val2 = None
+    if args.second_data:
+        second = D.load(args.second_data)
+        tr2, va2 = D.split_by_layout(len(second), args.second_val_frac, args.split_seed)
+        val2 = second.subset(va2)
+        val2 = val2.subset(np.flatnonzero(~val2.meta["corner_joined"]))
+        if args.second_train:
+            train = train.concat(second.subset(tr2))
     # after the split, so it stays the same as in runs that kept these layouts
     n_tr, n_va = len(train), len(val)
     val = val.subset(np.flatnonzero(~val.meta["corner_joined"]))
@@ -257,6 +271,10 @@ def main():
            "train": score(pt, t_tr, train.meta["class"]), "val": score(pv, t_va, cls),
            "median_spectrum": score(np.broadcast_to(np.median(t_tr, axis=0), t_va.shape), t_va, cls),
            "nearest": score(s21_db(MT.nearest_neighbour(train.mask, train.y, val.mask), args.floor), t_va, cls)}
+    if val2 is not None:
+        t2, p2 = s21_db(val2.y, args.floor), to_db(predict(model, batcher(val2, dev, **extra)))
+        res["val2"] = score(p2, t2, val2.meta["class"])
+        np.savez(out / "val2_pred.npz", name=val2.name, f=full.f, true=t2, pred=p2)
     for run in args.compare:
         ck = torch.load(Path(run) / "model.pt", map_location=dev, weights_only=False)
         a = ck["args"]
