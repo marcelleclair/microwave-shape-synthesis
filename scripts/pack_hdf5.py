@@ -7,7 +7,7 @@ Datasets, one row per layout, in layout-name order:
   mask        uint8  (n,1800)  120 x 120 metal mask, np.packbits of mask[iy, ix] row-major
   S           complex64 (n,301,2)  S11, S21 on the post-processing grid (attrs f_hz)
   meta/*      one 1-D dataset per field: generator seed, metal fraction, class,
-              port gap, island count, solve time, timesteps, final energy (dB),
+              port gap (width; length / width), corner-joined flag, island count, solve time, timesteps, final energy (dB),
               power-sum maximum, passive and capped flags
 File attributes: f_hz, solver version, end criteria, settings, and a SHA-256 of the
 simulation code (msyn/*.py and scripts/run_layout.py) at pack time with the git commit.
@@ -33,6 +33,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from msyn import layout as L                      # noqa: E402
 from msyn import openems_model as M               # noqa: E402
 
 MAX_RECTS = 12
@@ -97,6 +98,8 @@ def main():
             "metal_fraction": d["metal_fraction"],
             "class": meta.get("class", ""),
             "port_gap_mm": np.nan if d.get("port_gap_mm") is None else d["port_gap_mm"],
+            "port_gap_lw": L.port_gap_lw(sp["mask"].astype(np.uint8)),
+            "corner_joined": L.corner_contacts(sp["mask"].astype(np.uint8))[1],
             "n_islands": d["n_islands"],
             "solve_s": res["t_solve_s"],
             "timesteps": log["timesteps"],
@@ -127,9 +130,9 @@ def main():
         g = h.create_group("meta")
         for k in ("seed", "n_islands", "timesteps"):
             g[k] = np.array([r[k] for r in rows], np.int64)
-        for k in ("metal_fraction", "port_gap_mm", "solve_s", "final_energy_db", "power_max"):
+        for k in ("metal_fraction", "port_gap_mm", "port_gap_lw", "solve_s", "final_energy_db", "power_max"):
             g[k] = np.array([r[k] for r in rows], np.float64)
-        for k in ("passive", "capped"):
+        for k in ("passive", "capped", "corner_joined"):
             g[k] = np.array([r[k] for r in rows], bool)
         g["class"] = np.array([r["class"] for r in rows], dtype=object).astype(str_dt)
         h.attrs["f_hz"] = f_ref

@@ -25,6 +25,9 @@ def main():
                     help="share of each connectivity class in every metal-fraction bin")
     ap.add_argument("--coupled-max-mm", type=float, default=1.0,
                     help="widest gap a coupled layout may cross between the feeds")
+    ap.add_argument("--strong-lw", type=float, default=12.0,
+                    help="a coupled layout is strong if its gap's length / width is at least this")
+    ap.add_argument("--weak-share", type=float, default=0.2, help="share of the coupled quota for weak ones")
     ap.add_argument("--p-slot", type=float, default=0.4,
                     help="probability that a cut is a thin slot instead of a block")
     ap.add_argument("--n-cuts", type=int, default=None,
@@ -33,7 +36,8 @@ def main():
     args = ap.parse_args()
     layouts, report = G.sample(args.n, args.seed, frac_min=args.frac_min,
                                shares=tuple(args.shares), coupled_max_mm=args.coupled_max_mm,
-                               p_slot=args.p_slot, n_cuts=args.n_cuts,
+                               p_slot=args.p_slot, strong_lw=args.strong_lw,
+                               weak_share=args.weak_share, n_cuts=args.n_cuts,
                                max_tries=args.max_tries)
     G.write(layouts, report, args.out)
     print(json.dumps(report, indent=2))

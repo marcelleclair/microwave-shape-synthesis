@@ -93,6 +93,11 @@ def main():
                          "validation pole term")
     ap.add_argument("--conn", action="store_true",
                     help="also give the network the connectivity class and narrowest port gap")
+    ap.add_argument("--gap-lw", action="store_true",
+                    help="with --conn, option A only: also give the length / width of the gap between the feeds")
+    ap.add_argument("--keep-corner", action="store_true",
+                    help="train on layouts whose feeds are joined only through a metal corner too (labelled "
+                         "unconnected, but openEMS conducts there; always left out of validation)")
     ap.add_argument("--feed-map", action="store_true",
                     help="also give the network maps of the metal joined to port 1 and to port 2")
     ap.add_argument("--cavity", action="store_true", help="option A only: give the head the cavity-model |S21| "
@@ -119,6 +124,8 @@ def main():
     from surrogate.physics import GROUPS
     assert set(args.phys) <= set(GROUPS), f"--phys groups: {', '.join(GROUPS)}"
     assert not (args.phys and args.arch == "D"), "--phys is for option A"
+    if args.gap_lw and (args.arch == "D" or not args.conn):
+        ap.error("--gap-lw needs --conn and the CNN (--arch A)")
     if args.arch == "D" and args.feed_map:
         ap.error("--feed-map needs the CNN (--arch A)")
     if args.select == "pole" and (not args.poles or args.pole_loss == "curve"):
@@ -141,6 +148,12 @@ def main():
     train, val = full.subset(tr_idx), full.subset(va_idx)
     if args.extra_data:
         train = train.concat(D.load(args.extra_data))
+    # after the split, so it stays the same as in runs that kept these layouts
+    n_tr, n_va = len(train), len(val)
+    val = val.subset(np.flatnonzero(~val.meta["corner_joined"]))
+    if not args.keep_corner:
+        train = train.subset(np.flatnonzero(~train.meta["corner_joined"]))
+    print(f"corner-joined layouts left out: {n_tr - len(train)} train, {n_va - len(val)} val")
     t_tr, t_va = s21_db(train.y, args.floor), s21_db(val.y, args.floor)
     cls = val.meta["class"]
     exist = args.pole_order == "min"
@@ -152,8 +165,8 @@ def main():
         model = SetTransformerD(n_freq=n_f, n_feat=D.N_TOKEN_FEATURES + D.N_CONN * args.conn, n_out=1).to(dev)
     else:
         batcher, extra = D.Batcher, {"conn": args.conn, "feed_map": args.feed_map, "phys": args.phys,
-                                     "cavity": cav}
-        model = CNNA(n_freq=n_f, in_ch=3 + D.N_CONN * args.conn + 2 * args.feed_map
+                                     "cavity": cav, "gap_lw": args.gap_lw}
+        model = CNNA(n_freq=n_f, in_ch=3 + D.N_CONN * args.conn + args.gap_lw + 2 * args.feed_map
                      + sum(GROUPS[g] for g in args.phys), n_out=1, n_extra=(len(full.f) + 1) * len(cav or ()),
                      widths=tuple(round(w * args.width) for w in (32, 64, 128, 256, 256))).to(dev)
     tb, vb = batcher(train, dev, 0.5, 0.5, **extra), batcher(val, dev, **extra)

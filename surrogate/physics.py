@@ -219,16 +219,32 @@ def cavity_s21(mask: np.ndarray, f_hz: np.ndarray, eps: float = EPS_EFF, q: floa
 
 def cavity_features(masks: np.ndarray, f_hz: np.ndarray, eps: float = EPS_EFF, q: float = CAVITY_Q,
                      gap_alpha: float = GAP_ALPHA, cache_dir: str | None = "data/cache") -> np.ndarray:
-    """(n, F + 1) cavity_s21 of every mask, cached on disk by a hash of the masks, f and settings."""
+    """(n, F + 1) cavity_s21 of every mask. Cached on disk layout by layout, in one file per f and settings,
+    so any subset of known layouts is a lookup."""
     import hashlib
+    import os
     from pathlib import Path
-    key = hashlib.sha1(np.ascontiguousarray(masks).tobytes() + np.asarray(f_hz, np.float64).tobytes()
-                       + repr(('feeds', eps, q, CAVITY_K, CAVITY_FLOOR_DB, gap_alpha, GAP_MAX_PX)).encode()).hexdigest()[:16]
-    path = Path(cache_dir) / f"cavity_{key}.npy" if cache_dir else None
-    if path is not None and path.exists():
-        return np.load(path)
-    out = np.stack([cavity_s21(m, f_hz, eps, q, gap_alpha) for m in masks])
-    if path is not None:
+    sha = lambda b: hashlib.sha1(b).hexdigest()[:16]
+    key = sha(np.asarray(f_hz, np.float64).tobytes()
+              + repr(('feeds', eps, q, CAVITY_K, CAVITY_FLOOR_DB, gap_alpha, GAP_MAX_PX)).encode())
+    names = [sha(np.ascontiguousarray(m).tobytes()) for m in masks]
+    path = Path(cache_dir) / f"cavity_by_layout_{key}.npz" if cache_dir else None
+
+    def read():
+        if path is None or not path.exists():
+            return {}
+        with np.load(path) as z:
+            return dict(zip(z["name"].tolist(), z["curve"]))
+
+    known, new = read(), {}
+    for name, m in zip(names, masks):
+        if name not in known and name not in new:
+            new[name] = cavity_s21(m, f_hz, eps, q, gap_alpha)
+    if new and path is not None:
         path.parent.mkdir(parents=True, exist_ok=True)
-        np.save(path, out)
-    return out
+        both = {**read(), **new}                       # another run may have added layouts meanwhile
+        tmp = path.with_suffix(f".{os.getpid()}.tmp.npz")
+        np.savez(tmp, name=np.array(list(both)), curve=np.stack(list(both.values())))
+        os.replace(tmp, path)
+    known.update(new)
+    return np.stack([known[n] for n in names])

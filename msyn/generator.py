@@ -17,6 +17,11 @@ of three connectivity classes:
   * coupled: no metal path, but the feeds are joined across gaps no wider than
     coupled_max_mm (default 1 mm), so the signal couples capacitively;
   * isolated: every path crosses a wider gap.
+Coupled layouts split into strong (length / width of the gap, layout.port_gap_lw, at
+least strong_lw, default 12) and weak; weak ones get weak_share of the coupled quota.
+Gap width alone says little: most coupled layouts with short gaps behave like isolated
+ones. Layouts where separate pieces of metal touch at a corner only are rejected:
+the labels call them unconnected, but openEMS conducts through the corner.
 Exact duplicates are dropped, including mirror images of a layout already accepted.
 """
 from __future__ import annotations
@@ -91,10 +96,13 @@ def _split(total: int, shares: tuple[float, ...]) -> list[int]:
 def sample(n: int, seed: int, n_bins: int = 8, frac_min: float = 0.2,
            shares: tuple[float, float, float] = (0.6, 0.3, 0.1),
            coupled_max_mm: float = 1.0, p_slot: float = 0.4,
+           strong_lw: float = 12.0, weak_share: float = 0.2,
            max_tries: int = 500_000, n_cuts: int | None = None) -> tuple[list[dict], dict]:
     """Draw n layouts filling the metal-fraction and connectivity quotas.
 
     shares: fractions of (connected, coupled, isolated) layouts in every bin.
+    strong_lw, weak_share: a coupled layout is strong if its gap's length / width is at least
+        strong_lw; weak ones fill weak_share of every bin's coupled quota.
     n_cuts: give every layout exactly this many cuts, none of them redundant.
     Returns (layouts, report). Each layout is a dict with its cuts and descriptors.
     """
@@ -103,7 +111,10 @@ def sample(n: int, seed: int, n_bins: int = 8, frac_min: float = 0.2,
     quota = {}
     for b, nb in enumerate(_split(n, (1,) * n_bins)):
         for cls, q in zip(CLASSES, _split(nb, shares)):
-            quota[(b, cls)] = q
+            if cls == "coupled":
+                quota[(b, "strong")], quota[(b, "weak")] = _split(q, (1 - weak_share, weak_share))
+            else:
+                quota[(b, cls)] = q
     max_gap_px = int(round(coupled_max_mm / L.PITCH)) + 1
 
     seen, layouts, tries = set(), [], 0
@@ -115,11 +126,15 @@ def sample(n: int, seed: int, n_bins: int = 8, frac_min: float = 0.2,
         if f < frac_min:
             continue
         b = min(int(np.searchsorted(edges, f, side="right") - 1), n_bins - 1)
-        if all(quota[(b, cls)] <= 0 for cls in CLASSES):
+        wanted = [k for k in ("connected", "strong", "weak", "isolated") if quota[(b, k)] > 0]
+        if not wanted:
+            continue
+        if wanted == ["strong"] and L.port_gap_lw(mask) < strong_lw:   # the rarest kind: skip the slow gap search
             continue
         d = L.descriptors(mask, max_gap_px=max_gap_px)
-        slot = (b, connectivity_class(d, coupled_max_mm))
-        if quota[slot] <= 0:
+        cls = connectivity_class(d, coupled_max_mm)
+        slot = (b, cls if cls != "coupled" else "strong" if d["port_gap_lw"] >= strong_lw else "weak")
+        if quota[slot] <= 0 or L.corner_contacts(mask)[0]:
             continue
         key = mask_key(mask)
         if key in seen or (n_cuts and not all_cuts_count(cuts, mask)):
@@ -127,10 +142,11 @@ def sample(n: int, seed: int, n_bins: int = 8, frac_min: float = 0.2,
         seen.add(key)
         quota[slot] -= 1
         layouts.append({"cuts": [asdict(c) for c in cuts], "descriptors": d,
-                        "bin": b, "class": slot[1], "mask_key": key})
+                        "bin": b, "class": cls, "mask_key": key})
     report = {"seed": seed, "tries": tries, "accepted": len(layouts),
               "settings": {"n_bins": n_bins, "frac_min": frac_min, "shares": list(shares),
-                           "coupled_max_mm": coupled_max_mm, "p_slot": p_slot, "n_cuts": n_cuts},
+                           "coupled_max_mm": coupled_max_mm, "p_slot": p_slot,
+                           "strong_lw": strong_lw, "weak_share": weak_share, "n_cuts": n_cuts},
               "unfilled": {f"bin{b}_{c}": int(q) for (b, c), q in quota.items() if q > 0},
               "bin_edges": edges.tolist()}
     return layouts, report

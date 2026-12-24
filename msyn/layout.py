@@ -176,14 +176,75 @@ def port_gap_px(mask: np.ndarray, port_halfwidth_px: int = 2, max_gap_px: int = 
     return None
 
 
+def _widest_path(links: dict[tuple[int, int], float], s: int, t: int) -> float:
+    """Best route from s to t over weighted links, rated by its weakest link; 0 if there is none."""
+    parent = {}
+
+    def find(i):
+        while parent.setdefault(i, i) != i:
+            i = parent[i]
+        return i
+
+    for (a, b), v in sorted(links.items(), key=lambda kv: -kv[1]):
+        parent[find(a)] = find(b)
+        if find(s) == find(t):
+            return float(v)
+    return 0.0
+
+
+def port_gap_lw(mask: np.ndarray, port_halfwidth_px: int = 2, max_gap_px: int = 8) -> float:
+    """Length / width of the gap the signal must cross between the feeds.
+
+    Length is measured along the gap (how far the two edges face each other), width across
+    it. Two pieces of metal are linked by the sum of 1 / width over every pixel row or column
+    where they face each other straight across at most max_gap_px empty pixels, which is
+    length / width for a uniform gap and adds up gaps of different widths. When the signal
+    must cross several gaps, the result is the weakest link of the best route. The feed lines
+    count as metal. 0 means no such route, or feeds joined by metal (no gap to cross).
+    """
+    padded = _with_feeds(mask, port_halfwidth_px)
+    labels, _ = label_islands(padded)
+    s, t = int(labels[N // 2, 0]), int(labels[N // 2, -1])
+    if s == t:
+        return 0.0
+    links = {}
+    for lab in (labels, labels.T):
+        line, pos = np.nonzero(lab)                 # metal pixels, line by line
+        width = np.diff(pos) - 1
+        k = np.flatnonzero((np.diff(line) == 0) & (width > 0) & (width <= max_gap_px))
+        a, b = lab[line[k], pos[k]], lab[line[k + 1], pos[k + 1]]
+        for i, j, w in zip(np.minimum(a, b), np.maximum(a, b), width[k]):
+            if i != j:
+                links[(int(i), int(j))] = links.get((int(i), int(j)), 0.0) + 1 / float(w)
+    return _widest_path(links, s, t)
+
+
+def corner_contacts(mask: np.ndarray, port_halfwidth_px: int = 2) -> tuple[bool, bool]:
+    """(any, joins_feeds): whether separate pieces of metal touch at a corner only, and
+    whether the feeds are joined through such contacts but not by a proper metal path.
+
+    label_islands treats these pieces as separate, but openEMS conducts through the shared
+    corner, so connectivity labels are wrong where joins_feeds is true.
+    """
+    labels, _ = label_islands(_with_feeds(mask, port_halfwidth_px))
+    a, b, c, d = labels[:-1, :-1], labels[:-1, 1:], labels[1:, :-1], labels[1:, 1:]
+    links = {}
+    for p, q, o1, o2 in ((a, d, b, c), (b, c, a, d)):
+        k = (p > 0) & (q > 0) & (o1 == 0) & (o2 == 0) & (p != q)
+        links.update({(int(i), int(j)): 1.0 for i, j in zip(p[k], q[k])})
+    s, t = int(labels[N // 2, 0]), int(labels[N // 2, -1])
+    return bool(links), s != t and _widest_path(links, s, t) > 0
+
+
 def descriptors(mask: np.ndarray, port_halfwidth_px: int = 2, max_gap_px: int = 8) -> dict:
-    """Metal fraction, port-to-port connectivity, coupling gap and island count."""
+    """Metal fraction, port-to-port connectivity, coupling gap (width, and length / width) and island count."""
     _, n_islands = label_islands(mask)
     gap = port_gap_px(mask, port_halfwidth_px, max_gap_px)
     return {
         "metal_fraction": float(mask.mean()),
         "port_connected": gap == 0,
         "port_gap_mm": None if gap is None else gap * PITCH,
+        "port_gap_lw": 0.0 if gap == 0 else port_gap_lw(mask, port_halfwidth_px),
         "n_islands": int(n_islands),
     }
 

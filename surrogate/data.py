@@ -21,7 +21,7 @@ import h5py
 import numpy as np
 import torch
 
-from msyn.layout import feed_metal
+from msyn.layout import corner_contacts, feed_metal, port_gap_lw
 
 N = 120
 F_BAND = (2e9, 4e9)
@@ -64,6 +64,9 @@ def load(path: str, drop_bad: bool = True) -> Split:
         mask = np.unpackbits(h["mask"][:], axis=1)[:, :N * N].reshape(-1, N, N)
         meta = {k: h["meta"][k][:] for k in h["meta"]}
         meta["n_rects"] = h["n_rects"][:]
+        if "port_gap_lw" not in meta:                            # sets packed before 23 Dec 2026
+            meta["port_gap_lw"] = np.array([port_gap_lw(m) for m in mask])
+            meta["corner_joined"] = np.array([corner_contacts(m)[1] for m in mask])
         for k in ("class",):
             meta[k] = meta[k].astype(str)
         name = h["name"][:].astype(str)
@@ -96,13 +99,17 @@ CLASSES = ("connected", "coupled", "isolated")
 N_CONN = len(CLASSES) + 1
 
 
-def conn_features(split: Split) -> np.ndarray:
+def conn_features(split: Split, gap_lw: bool = False) -> np.ndarray:
     """(n, N_CONN) connectivity inputs: one-hot class, then the narrowest port-to-port gap in mm
-    (0 if connected, 2 if isolated: no gap up to 1 mm joins the feeds). Both flips keep them."""
+    (0 if connected, 2 if isolated: no gap up to 1 mm joins the feeds). With gap_lw, one more:
+    log2(1 + length / width of the gap) / 4 (0 if connected). Both flips keep them."""
     onehot = np.stack([split.meta["class"] == c for c in CLASSES], axis=1)
     assert onehot.any(1).all(), "unknown connectivity class"
     gap = np.nan_to_num(split.meta["port_gap_mm"], nan=2.0)
-    return np.concatenate([onehot, gap[:, None]], axis=1).astype(np.float32)
+    cols = [onehot, gap[:, None]]
+    if gap_lw:
+        cols.append(np.log2(1 + split.meta["port_gap_lw"])[:, None] / 4)
+    return np.concatenate(cols, axis=1).astype(np.float32)
 
 
 class Batcher:
@@ -114,8 +121,9 @@ class Batcher:
     one last channel, after the flips: both flips leave it unchanged. CNNA(n_extra=F + 1) unpacks it."""
 
     def __init__(self, split: Split, device, p_yflip: float = 0.0, p_xflip: float = 0.0, conn: bool = False,
-                 feed_map: bool = False, phys: tuple[str, ...] = (), cavity: list[tuple[float, float]] | None = None):
-        self.conn = torch.as_tensor(conn_features(split), device=device) if conn else None
+                 feed_map: bool = False, phys: tuple[str, ...] = (), cavity: list[tuple[float, float]] | None = None,
+                 gap_lw: bool = False):
+        self.conn = torch.as_tensor(conn_features(split, gap_lw), device=device) if conn else None
         maps = split.mask[:, None]                                          # (n, 1, 120, 120) and more
         swaps = []
         if feed_map:
