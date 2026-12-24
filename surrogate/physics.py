@@ -219,16 +219,21 @@ def cavity_s21(mask: np.ndarray, f_hz: np.ndarray, eps: float = EPS_EFF, q: floa
 
 def cavity_features(masks: np.ndarray, f_hz: np.ndarray, eps: float = EPS_EFF, q: float = CAVITY_Q,
                      gap_alpha: float = GAP_ALPHA, cache_dir: str | None = "data/cache") -> np.ndarray:
-    """(n, F + 1) cavity_s21 of every mask. Cached on disk layout by layout, in one file per f and settings,
+    """(n, F + 1) cavity_s21 of every mask, cached layout by layout."""
+    return _by_layout(masks, f_hz, "cavity", ('feeds', eps, q, CAVITY_K, CAVITY_FLOOR_DB, gap_alpha, GAP_MAX_PX),
+                      lambda m: cavity_s21(m, f_hz, eps, q, gap_alpha), cache_dir)
+
+
+def _by_layout(masks, f_hz, kind: str, settings: tuple, curve, cache_dir) -> np.ndarray:
+    """curve(mask) of every mask. Cached on disk layout by layout, in one file per kind, f and settings,
     so any subset of known layouts is a lookup."""
     import hashlib
     import os
     from pathlib import Path
     sha = lambda b: hashlib.sha1(b).hexdigest()[:16]
-    key = sha(np.asarray(f_hz, np.float64).tobytes()
-              + repr(('feeds', eps, q, CAVITY_K, CAVITY_FLOOR_DB, gap_alpha, GAP_MAX_PX)).encode())
+    key = sha(np.asarray(f_hz, np.float64).tobytes() + repr(settings).encode())
     names = [sha(np.ascontiguousarray(m).tobytes()) for m in masks]
-    path = Path(cache_dir) / f"cavity_by_layout_{key}.npz" if cache_dir else None
+    path = Path(cache_dir) / f"{kind}_by_layout_{key}.npz" if cache_dir else None
 
     def read():
         if path is None or not path.exists():
@@ -239,7 +244,7 @@ def cavity_features(masks: np.ndarray, f_hz: np.ndarray, eps: float = EPS_EFF, q
     known, new = read(), {}
     for name, m in zip(names, masks):
         if name not in known and name not in new:
-            new[name] = cavity_s21(m, f_hz, eps, q, gap_alpha)
+            new[name] = curve(m)
     if new and path is not None:
         path.parent.mkdir(parents=True, exist_ok=True)
         both = {**read(), **new}                       # another run may have added layouts meanwhile
@@ -248,3 +253,82 @@ def cavity_features(masks: np.ndarray, f_hz: np.ndarray, eps: float = EPS_EFF, q
         os.replace(tmp, path)
     known.update(new)
     return np.stack([known[n] for n in names])
+
+
+# ---- cavity model with capacitive gaps and 50-ohm ports ----
+
+# Set on training layouts only (120 strong coupled, 60 weak, 60 connected). The gap strength is about
+# twice the textbook value. The links act on the capacitance side of the eigenproblem: the links of
+# cavity_modes (gap_alpha) are on the stiffness side, i.e. inductive, which fuses the pieces instead.
+PORT_EPS = 3.35
+PORT_Q = 30.0                      # losses other than the ports, which are modelled
+PORT_GAP = 2.0                     # multiplies the textbook gap capacitance
+PORT_GAP_MAX_PX = 8                # widest gap linked, 2 mm; the coupling decays as exp(-pi s / 2h)
+PORT_K = 20
+SUB_H = 0.508e-3                   # substrate height, m
+Z0 = 50.0
+
+
+def port_modes(mask: np.ndarray, gap: float = PORT_GAP, k: int = PORT_K):
+    """Eigenmodes of the metal pixels, L u = lam M u: L is the Neumann graph Laplacian (sheet
+    inductance), M the identity (capacitance to ground) plus the capacitance across gaps between
+    separate pieces of metal, a graph Laplacian too. Gap capacitance per length over eps:
+    gap / pi ln coth(pi s / 4h), the gap term of coupled microstrip lines. Modes are normalised to M.
+    Returns lam and each mode's mean amplitude over the feed at port 1 and at port 2."""
+    from scipy.sparse import diags, identity
+    from scipy.sparse.linalg import eigsh
+    from msyn.layout import _with_feeds, label_islands
+    pm = _with_feeds(mask.astype(np.uint8), 2)
+    labels, _ = label_islands(pm)
+    m = pm.astype(bool)
+    n = int(m.sum())
+    idx = -np.ones(m.shape, int)
+    idx[m] = np.arange(n)
+    piece = labels[m]
+    a_m = PIXEL_MM * 1e-3
+
+    def laplacian(r, c, w):
+        A = coo_matrix((np.r_[w, w], (np.r_[r, c], np.r_[c, r])), shape=(n, n)).tocsr()
+        return diags(np.asarray(A.sum(1)).ravel()) - A
+
+    metal, gaps = [], []
+    for ix in (idx, idx.T):
+        line, pos = np.nonzero(ix >= 0)
+        g = np.diff(pos) - 1
+        same = np.diff(line) == 0
+        p, q = ix[line[:-1], pos[:-1]], ix[line[1:], pos[1:]]
+        t = same & (g == 0)
+        metal.append((p[t], q[t]))
+        t = same & (g > 0) & (g <= PORT_GAP_MAX_PX) & (piece[p] != piece[q])
+        gaps.append((p[t], q[t], g[t]))
+    r, c = (np.concatenate(v) for v in zip(*metal))
+    L = laplacian(r, c, np.ones(len(r)))
+    r, c, g = (np.concatenate(v) for v in zip(*gaps))
+    M = identity(n, format="csc")
+    if len(g):
+        cap = gap / np.pi * np.log(1 / np.tanh(np.pi * g * a_m / (4 * SUB_H))) * SUB_H / a_m
+        M = (M + laplacian(r, c, cap)).tocsc()
+    lam, u = eigsh(L.tocsc(), k=min(k, n - 2), M=M, sigma=-1e-3, which="LM")
+    rows = np.arange(m.shape[0])[FEED_ROWS]
+    return lam, u[idx[rows, 0]].mean(0), u[idx[rows, -1]].mean(0)
+
+
+def port_s21(mask: np.ndarray, f_hz: np.ndarray, eps: float = PORT_EPS, q: float = PORT_Q,
+             gap: float = PORT_GAP) -> np.ndarray:
+    """(F,) complex S21 between Z0 ports: the modes give the 2 x 2 impedance matrix, which gives S.
+    Unlike cavity_s21 its level is absolute, and it is not zero for coupled layouts."""
+    lam, a1, a2 = port_modes(mask, gap)
+    w = 2 * np.pi * np.asarray(f_hz, np.float64)[:, None]
+    k2 = (w / C0 * PIXEL_MM * 1e-3) ** 2 * eps * (1 - 1j / q)
+    d = 1j * w * 4e-7 * np.pi * SUB_H / (lam[None] - k2)
+    z11, z22, z21 = (d * a1 * a1).sum(1), (d * a2 * a2).sum(1), (d * a1 * a2).sum(1)
+    return 2 * Z0 * z21 / ((z11 + Z0) * (z22 + Z0) - z21 ** 2)
+
+
+def port_features(masks: np.ndarray, f_hz: np.ndarray, cache_dir: str | None = "data/cache") -> np.ndarray:
+    """(n, F + 1) |S21| of port_s21 in dB floored at CAVITY_FLOOR_DB, over 40, then its peak; cached."""
+    def curve(m):
+        db = np.maximum(20 * np.log10(np.abs(port_s21(m, f_hz)) + 1e-12), CAVITY_FLOOR_DB) / 40
+        return np.append(db, db.max()).astype(np.float32)
+    return _by_layout(masks, f_hz, "port", (PORT_EPS, PORT_Q, PORT_GAP, PORT_GAP_MAX_PX, PORT_K, SUB_H, Z0,
+                                            CAVITY_FLOOR_DB), curve, cache_dir)

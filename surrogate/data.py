@@ -118,11 +118,12 @@ class Batcher:
     channels mark the metal joined to port 1 and to port 2; a left-right flip swaps them. With
     phys (groups of surrogate.physics: geo, width, gap), the physics-informed maps follow. With
     cavity = (effective permittivity, Q), the cavity-model |S21| curve (F + 1 values, surrogate.physics.cavity_s21) is packed into
-    one last channel, after the flips: both flips leave it unchanged. CNNA(n_extra=F + 1) unpacks it."""
+    one last channel, after the flips: both flips leave it unchanged. CNNA(n_extra=F + 1) unpacks it.
+    port_cavity appends the curve of surrogate.physics.port_s21 (F + 1 more values) in the same way."""
 
     def __init__(self, split: Split, device, p_yflip: float = 0.0, p_xflip: float = 0.0, conn: bool = False,
                  feed_map: bool = False, phys: tuple[str, ...] = (), cavity: list[tuple[float, float]] | None = None,
-                 gap_lw: bool = False):
+                 gap_lw: bool = False, port_cavity: bool = False):
         self.conn = torch.as_tensor(conn_features(split, gap_lw), device=device) if conn else None
         maps = split.mask[:, None]                                          # (n, 1, 120, 120) and more
         swaps = []
@@ -135,10 +136,12 @@ class Batcher:
             maps = np.concatenate([maps, np.stack([P.phys_maps(m, phys) for m in split.mask])], axis=1)
         self.maps = torch.as_tensor(maps, dtype=torch.float32, device=device)
         self.cavity = None
-        if cavity:
+        if cavity or port_cavity:
             from surrogate import physics as P
-            self.cavity = torch.as_tensor(np.concatenate([P.cavity_features(split.mask, split.f, *c) for c in cavity],
-                                                         axis=1), device=device)
+            curves = [P.cavity_features(split.mask, split.f, *c) for c in cavity or ()]
+            if port_cavity:
+                curves.append(P.port_features(split.mask, split.f))
+            self.cavity = torch.as_tensor(np.concatenate(curves, axis=1), device=device)
         self.xflip_order = list(range(maps.shape[1]))
         for a, b in swaps:
             self.xflip_order[a], self.xflip_order[b] = b, a
