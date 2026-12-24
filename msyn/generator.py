@@ -152,6 +152,39 @@ def sample(n: int, seed: int, n_bins: int = 8, frac_min: float = 0.2,
     return layouts, report
 
 
+def _sample_job(kw: dict) -> tuple[list[dict], dict]:
+    return sample(**kw)
+
+
+def sample_parallel(n: int, seed: int, jobs: int, exclude: set[str] = frozenset(), n_bins: int = 8,
+                    **kw) -> tuple[list[dict], dict]:
+    """sample() split over processes with seeds seed * 1000 + job, merged bin by bin.
+
+    Every job draws slightly more than its part, so that duplicates between jobs and
+    layouts whose mask_key is in exclude can be dropped. The result depends on jobs.
+    """
+    from concurrent.futures import ProcessPoolExecutor
+    per_job = n_bins * (-(-n // (jobs * n_bins)) + 1)
+    seeds = [seed * 1000 + j for j in range(jobs)]
+    with ProcessPoolExecutor(jobs) as ex:
+        parts = list(ex.map(_sample_job, [dict(n=per_job, seed=s, n_bins=n_bins, **kw) for s in seeds]))
+    want = dict(enumerate(_split(n, (1,) * n_bins)))
+    seen, layouts = set(exclude), []
+    pools = [iter(p[0]) for p in parts]
+    while pools:                                       # one layout from each job in turn
+        for it in list(pools):
+            lay = next(it, None)
+            if lay is None:
+                pools.remove(it)
+            elif want[lay["bin"]] > 0 and lay["mask_key"] not in seen:
+                seen.add(lay["mask_key"])
+                want[lay["bin"]] -= 1
+                layouts.append(lay)
+    report = {**parts[0][1], "seed": seed, "job_seeds": seeds, "tries": sum(p[1]["tries"] for p in parts),
+              "accepted": len(layouts), "unfilled": {f"bin{b}": q for b, q in want.items() if q > 0}}
+    return layouts, report
+
+
 def write(layouts: list[dict], report: dict, out_dir: str | Path) -> None:
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)

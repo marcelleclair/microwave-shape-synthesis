@@ -11,6 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from msyn import generator as G     # noqa: E402
+from msyn import layout as L        # noqa: E402
 
 
 def main():
@@ -33,8 +34,21 @@ def main():
     ap.add_argument("--n-cuts", type=int, default=None,
                     help="exactly this many cuts in every layout, none redundant (default: 1 to 12)")
     ap.add_argument("--max-tries", type=int, default=500_000, help="give up filling the quotas after this many draws")
+    ap.add_argument("--jobs", type=int, default=1, help="processes; more than 1 changes which layouts a seed gives "
+                    "(only for sets of one kind, e.g. --shares 0 1 0: the merge balances metal bins, not classes)")
+    ap.add_argument("--exclude", nargs="*", default=[], help="with --jobs: layout folders not to duplicate "
+                    "(mirror images count)")
     args = ap.parse_args()
-    layouts, report = G.sample(args.n, args.seed, frac_min=args.frac_min,
+    if args.exclude and args.jobs < 2:
+        ap.error("--exclude needs --jobs of at least 2")
+    if args.jobs > 1 and sum(s > 0 for s in args.shares) > 1:
+        ap.error("--jobs needs a single connectivity class in --shares")
+    if args.jobs > 1:
+        keys = {G.mask_key(L.rasterize(L.load_layout(p))) for d in args.exclude for p in Path(d).glob("L*.json")}
+        run = lambda n, seed, **kw: G.sample_parallel(n, seed, args.jobs, keys, **kw)
+    else:
+        run = G.sample
+    layouts, report = run(args.n, args.seed, frac_min=args.frac_min,
                                shares=tuple(args.shares), coupled_max_mm=args.coupled_max_mm,
                                p_slot=args.p_slot, strong_lw=args.strong_lw,
                                weak_share=args.weak_share, n_cuts=args.n_cuts,

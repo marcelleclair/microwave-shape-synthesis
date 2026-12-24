@@ -1,0 +1,33 @@
+{
+ "name": "L00070",
+ "cuts": [
+  {
+   "cx": 0.125,
+   "cy": -3.875,
+   "w": 0.75,
+   "h": 22.25
+  },
+  {
+   "cx": -10.25,
+   "cy": -5.0,
+   "w": 5.5,
+   "h": 0.5
+  },
+  {
+   "cx": -4.875,
+   "cy": 4.75,
+   "w": 20.25,
+   "h": 1.0
+  }
+ ],
+ "descriptors": {
+  "metal_fraction": 0.9567361111111111,
+  "port_connected": false,
+  "port_gap_mm": 0.75,
+  "port_gap_lw": 40.41666666666664,
+  "n_islands": 2
+ },
+ "bin": 7,
+ "class": "coupled",
+ "mask_key": "01cdb4d6dbb244837a44788ddb8a51780ccea7ed"
+}
