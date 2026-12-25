@@ -130,7 +130,7 @@ def main():
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = ap.parse_args()
     args.phys = tuple(g for g in args.phys.split(",") if g)
-    assert not ((args.cavity or args.port_cavity) and (args.arch == "D" or args.poles)), "--cavity and --port-cavity are for option A's curve output"
+    assert not ((args.cavity or args.port_cavity) and args.arch == "D"), "--cavity and --port-cavity are for option A"
     from surrogate.physics import GROUPS
     assert set(args.phys) <= set(GROUPS), f"--phys groups: {', '.join(GROUPS)}"
     assert not (args.phys and args.arch == "D"), "--phys is for option A"
