@@ -360,3 +360,16 @@ def port_features(masks: np.ndarray, f_hz: np.ndarray, model: str = "fringe",
         return np.append(db, db.max()).astype(np.float32)
     return _by_layout(masks, f_hz, "port", (sorted(PORT_MODELS[model].items()), PORT_GAP_MAX_PX, PORT_K, SUB_H, Z0,
                                             CAVITY_FLOOR_DB), curve, cache_dir)
+
+
+def port_poles(masks: np.ndarray, f_hz: np.ndarray, model: str = "fringe", K: int = 4,
+               cache_dir: str | None = "data/cache") -> np.ndarray:
+    """(n, 4 K + 1) raw pole numbers (surrogate.poles.encode, then d) of K pole pairs fitted to the
+    complex S21 of port_s21; cached."""
+    from surrogate import poles as PR
+
+    def curve(m):
+        p, r, d = PR.vector_fit(f_hz, port_s21(m, f_hz, model), K)
+        return np.append(PR.encode(p, r), d).astype(np.float32)
+    return _by_layout(masks, f_hz, "portpoles", (sorted(PORT_MODELS[model].items()), PORT_GAP_MAX_PX, PORT_K, SUB_H, Z0, K),
+                      curve, cache_dir)

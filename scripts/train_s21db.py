@@ -112,6 +112,9 @@ def main():
                     default=None, help="option A only: give the head the |S21| curve of "
                     "the cavity model with capacitive gaps and 50-ohm ports too (not zero for coupled layouts); "
                     "fringe (default) models the edge fields, plain does not")
+    ap.add_argument("--correct", choices=("db", "poles"), default=None, help="with --port-cavity: predict a "
+                    "correction to its curve, starting at zero, added in dB or to the poles and residues fitted to "
+                    "it (--poles K, --pole-loss curve)")
     ap.add_argument("--extra-data", default=None, help="another packed set whose layouts all join the training "
                     "set; validation stays the --data split")
     ap.add_argument("--second-data", default=None, help="another packed set with a validation part of its own: "
@@ -140,6 +143,13 @@ def main():
         ap.error("--feed-map needs the CNN (--arch A)")
     if args.select == "pole" and (not args.poles or args.pole_loss == "curve"):
         ap.error("--select pole needs --poles with a pole term (--pole-loss pole or both)")
+    if args.correct:
+        ok = args.port_cavity and args.target == "db" and (
+            not args.poles if args.correct == "db" else
+            args.poles and args.pole_loss == "curve" and args.pole_order == "fixed" and args.fscale == 1)
+        if not ok:
+            ap.error("--correct needs --port-cavity; db the plain curve output in dB, poles --poles K --pole-loss curve "
+                     "with fixed order and fscale 1")
     if args.poles and args.target != "db":
         ap.error("--poles trains on dB curves only")
     out = Path(args.out)
@@ -183,9 +193,11 @@ def main():
         model = SetTransformerD(n_freq=n_f, n_feat=D.N_TOKEN_FEATURES + D.N_CONN * args.conn, n_out=1).to(dev)
     else:
         batcher, extra = D.Batcher, {"conn": args.conn, "feed_map": args.feed_map, "phys": args.phys,
-                                     "cavity": cav, "gap_lw": args.gap_lw, "port_cavity": args.port_cavity}
+                                     "cavity": cav, "gap_lw": args.gap_lw, "port_cavity": args.port_cavity,
+                                     "port_poles": args.poles if args.correct == "poles" else 0}
         model = CNNA(n_freq=n_f, in_ch=3 + D.N_CONN * args.conn + args.gap_lw + 2 * args.feed_map
-                     + sum(GROUPS[g] for g in args.phys), n_out=1, n_extra=(len(full.f) + 1) * (len(cav or ()) + bool(args.port_cavity)),
+                     + sum(GROUPS[g] for g in args.phys), n_out=1, n_extra=(len(full.f) + 1) * (len(cav or ()) + bool(args.port_cavity))
+                     + (n_f if args.correct == "poles" else 0),
                      widths=tuple(round(w * args.width) for w in (32, 64, 128, 256, 256))).to(dev)
     tb, vb = batcher(train, dev, 0.5, 0.5, **extra), batcher(val, dev, **extra)
     if args.target == "lin":
@@ -198,7 +210,15 @@ def main():
     if args.select_classes:                       # pick the best epoch on validation layouts of these classes
         sel, unit = np.isin(cls, args.select_classes), (lin if args.target == "lin" else lambda x: x)
         val_mae = lambda p: float(np.abs(unit(p[sel]) - unit(t_va[sel])).mean())
+    if args.correct == "db":
+        model = PR.CurveCorrection(model)
     if args.poles:
+        to_db = lambda p: np.clip(PR.hard_db(p[:, 0]), args.floor, 0)
+    if args.correct == "poles":                   # no fitted targets: the loss is on the curve only
+        curve = PR.curve_units(torch.as_tensor(train.y[:, 2] + 1j * train.y[:, 3])).numpy()
+        units = np.concatenate([curve, np.zeros((len(curve), 2 * n_f), np.float32)], axis=1)
+        model = PR.PoleCorrection(model, full.f).to(dev)
+    elif args.poles:
         S = train.y[:, 2] + 1j * train.y[:, 3]
         fit = dict(K=args.poles, scale=args.fscale, order=args.pole_order, tol=args.pole_tol)
         raw, wt = PR.targets(full.f, S, **fit)
@@ -234,6 +254,8 @@ def main():
     steps = args.epochs * ((len(tb) + args.batch - 1) // args.batch)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=args.lr, total_steps=steps, pct_start=0.05)
 
+    if args.correct:
+        print(f"zero correction: val MAE {val_mae(to_db(predict(model, vb))):.3f} db")
     hist, best, t0 = [], (np.inf, -1), time.perf_counter()
     for ep in range(1, args.epochs + 1):
         model.train()

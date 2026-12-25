@@ -273,3 +273,39 @@ class PoleNet(nn.Module):
 
     def forward(self, x):
         return curve_units(self.decode(self.raw(x)))[:, None]
+
+
+def hard_db(units: np.ndarray) -> np.ndarray:
+    """curve_units back to dB without its soft floor, which reads 3 dB high at -40 dB."""
+    p = 10 ** ((np.asarray(units, np.float64) * DB_SCALE - 20) / 10) - FLOOR2
+    return 10 * np.log10(np.maximum(p, 1e-12))
+
+
+class PoleCorrection(PoleNet):
+    """PoleNet whose base predicts a correction to poles and residues it is given: the last 4 K + 1 of
+    the base's n_extra values (data.Batcher, port_poles). Starts at zero correction."""
+
+    def __init__(self, base: nn.Module, f_hz: np.ndarray):
+        super().__init__(base, f_hz, np.zeros(base.n_freq, np.float32))
+        nn.init.zeros_(base.head[-1].weight)
+
+    def raw(self, x):
+        n = self.base.n_extra
+        return x[:, -1].flatten(1)[:, n - self.base.n_freq:n] + self.base(x)[:, 0]
+
+
+class CurveCorrection(nn.Module):
+    """A base network that predicts a correction to the dB curve it is given: the last F + 1 of its
+    n_extra values are |S21| in dB over 40, then the peak. Starts at zero correction; output (n, 1, F)
+    in units of (dB + 20) / 10."""
+
+    def __init__(self, base: nn.Module):
+        super().__init__()
+        self.base = base
+        nn.init.zeros_(base.head[-1].weight)
+        nn.init.zeros_(base.head[-1].bias)
+
+    def forward(self, x):
+        n = self.base.n_extra
+        given = x[:, -1].flatten(1)[:, n - self.base.n_freq - 1:n - 1]
+        return ((given * 40 + 20) / DB_SCALE)[:, None] + self.base(x)
