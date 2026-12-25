@@ -283,15 +283,20 @@ def hard_db(units: np.ndarray) -> np.ndarray:
 
 class PoleCorrection(PoleNet):
     """PoleNet whose base predicts a correction to poles and residues it is given: the last 4 K + 1 of
-    the base's n_extra values (data.Batcher, port_poles). Starts at zero correction."""
+    the base's n_extra values (data.Batcher, port_poles). Starts at zero correction. residue_gain
+    multiplies the residue outputs, i.e. their step size under Adam."""
 
-    def __init__(self, base: nn.Module, f_hz: np.ndarray):
+    def __init__(self, base: nn.Module, f_hz: np.ndarray, residue_gain: float = 1.0):
         super().__init__(base, f_hz, np.zeros(base.n_freq, np.float32))
         nn.init.zeros_(base.head[-1].weight)
+        K = (base.n_freq - 1) // 4
+        gain = torch.ones(base.n_freq)
+        gain[2 * K:4 * K] = residue_gain
+        self.register_buffer("gain", gain, persistent=False)
 
     def raw(self, x):
         n = self.base.n_extra
-        return x[:, -1].flatten(1)[:, n - self.base.n_freq:n] + self.base(x)[:, 0]
+        return x[:, -1].flatten(1)[:, n - self.base.n_freq:n] + self.gain * self.base(x)[:, 0]
 
 
 class CurveCorrection(nn.Module):

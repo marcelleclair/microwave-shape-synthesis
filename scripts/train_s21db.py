@@ -115,6 +115,9 @@ def main():
     ap.add_argument("--correct", choices=("db", "poles"), default=None, help="with --port-cavity: predict a "
                     "correction to its curve, starting at zero, added in dB or to the poles and residues fitted to "
                     "it (--poles K, --pole-loss curve)")
+    ap.add_argument("--residue-gain", type=float, default=1.0, help="with --correct poles: multiply the residue "
+                    "corrections, i.e. their step size, by this")
+    ap.add_argument("--clip", type=float, default=1.0, help="with --poles: largest gradient norm")
     ap.add_argument("--extra-data", default=None, help="another packed set whose layouts all join the training "
                     "set; validation stays the --data split")
     ap.add_argument("--second-data", default=None, help="another packed set with a validation part of its own: "
@@ -217,7 +220,7 @@ def main():
     if args.correct == "poles":                   # no fitted targets: the loss is on the curve only
         curve = PR.curve_units(torch.as_tensor(train.y[:, 2] + 1j * train.y[:, 3])).numpy()
         units = np.concatenate([curve, np.zeros((len(curve), 2 * n_f), np.float32)], axis=1)
-        model = PR.PoleCorrection(model, full.f).to(dev)
+        model = PR.PoleCorrection(model, full.f, args.residue_gain).to(dev)
     elif args.poles:
         S = train.y[:, 2] + 1j * train.y[:, 3]
         fit = dict(K=args.poles, scale=args.fscale, order=args.pole_order, tol=args.pole_tol)
@@ -265,7 +268,7 @@ def main():
             opt.zero_grad(set_to_none=True)
             loss.backward()
             if args.poles:                        # narrow resonances give gradient spikes
-                torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+                torch.nn.utils.clip_grad_norm_(model.parameters(), args.clip)
             opt.step()
             sched.step()
             parts.append(loss.item())
