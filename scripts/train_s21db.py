@@ -118,6 +118,9 @@ def main():
     ap.add_argument("--residue-gain", type=float, default=1.0, help="with --correct poles: multiply the residue "
                     "corrections, i.e. their step size, by this")
     ap.add_argument("--clip", type=float, default=1.0, help="with --poles: largest gradient norm")
+    ap.add_argument("--train-frac", type=float, default=1.0, help="train on this share of all training layouts "
+                    "(--extra-data and --second-train included; drawn with --seed), for learning curves; raise "
+                    "--epochs to keep the number of steps")
     ap.add_argument("--extra-data", default=None, help="another packed set whose layouts all join the training "
                     "set; validation stays the --data split")
     ap.add_argument("--second-data", default=None, help="another packed set with a validation part of its own: "
@@ -184,7 +187,11 @@ def main():
     val = val.subset(np.flatnonzero(~val.meta["corner_joined"]))
     if not args.keep_corner:
         train = train.subset(np.flatnonzero(~train.meta["corner_joined"]))
-    print(f"corner-joined layouts left out: {n_tr - len(train)} train, {n_va - len(val)} val")
+    n_kept = len(train)
+    if args.train_frac < 1:
+        pick = np.random.default_rng(args.seed).permutation(n_kept)[:round(args.train_frac * n_kept)]
+        train = train.subset(np.sort(pick))
+    print(f"corner-joined layouts left out: {n_tr - n_kept} train, {n_va - len(val)} val")
     t_tr, t_va = s21_db(train.y, args.floor), s21_db(val.y, args.floor)
     cls = val.meta["class"]
     exist = args.pole_order == "min"
