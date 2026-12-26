@@ -373,3 +373,22 @@ def port_poles(masks: np.ndarray, f_hz: np.ndarray, model: str = "fringe", K: in
         return np.append(PR.encode(p, r), d).astype(np.float32)
     return _by_layout(masks, f_hz, "portpoles", (sorted(PORT_MODELS[model].items()), PORT_GAP_MAX_PX, PORT_K, SUB_H, Z0, K),
                       curve, cache_dir)
+
+
+def port_mode_table(masks: np.ndarray, f_hz: np.ndarray, model: str = "fringe",
+                    cache_dir: str | None = "data/cache") -> np.ndarray:
+    """(n, PORT_K * 3) lam, a1, a2 of each mode of port_modes, by rising lam; cached. Signs are set so
+    that the larger of a1 and a2 is positive, which a left-right flip keeps."""
+    p = PORT_MODELS[model]
+
+    def modes(m):
+        lam, a1, a2 = port_modes(m, p["gap"], p["fringe"], p["edge_current"])
+        o = np.argsort(lam)
+        lam, a = np.maximum(lam[o], 0), np.stack([a1[o], a2[o]])
+        a = a * np.where(np.take_along_axis(a, np.abs(a).argmax(0)[None], 0)[0] < 0, -1, 1)
+        out = np.zeros((PORT_K, 3))
+        out[:, 0] = 1e3                                          # unused slots: far above the band
+        out[:len(lam)] = np.stack([lam, *a], axis=1)
+        return out.ravel().astype(np.float32)
+    return _by_layout(masks, f_hz, "portmodes", (sorted(PORT_MODELS[model].items()), PORT_GAP_MAX_PX, PORT_K, SUB_H),
+                      modes, cache_dir)

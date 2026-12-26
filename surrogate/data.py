@@ -120,11 +120,13 @@ class Batcher:
     cavity = (effective permittivity, Q), the cavity-model |S21| curve (F + 1 values, surrogate.physics.cavity_s21) is packed into
     one last channel, after the flips: both flips leave it unchanged. CNNA(n_extra=F + 1) unpacks it.
     port_cavity (a name in surrogate.physics.PORT_MODELS) appends the curve of port_s21 (F + 1 more values) in the same way,
-    and port_poles = K after it the 4 K + 1 raw numbers of the K pole pairs fitted to that curve."""
+    port_poles = K after it the 4 K + 1 raw numbers of the K pole pairs fitted to that curve, and port_modes
+    last the modes themselves (lam, a1, a2 each); a left-right flip swaps a1 and a2."""
 
     def __init__(self, split: Split, device, p_yflip: float = 0.0, p_xflip: float = 0.0, conn: bool = False,
                  feed_map: bool = False, phys: tuple[str, ...] = (), cavity: list[tuple[float, float]] | None = None,
-                 gap_lw: bool = False, port_cavity: str | None = None, port_poles: int = 0):
+                 gap_lw: bool = False, port_cavity: str | None = None, port_poles: int = 0,
+                 port_modes: bool = False):
         self.conn = torch.as_tensor(conn_features(split, gap_lw), device=device) if conn else None
         maps = split.mask[:, None]                                          # (n, 1, 120, 120) and more
         swaps = []
@@ -136,7 +138,7 @@ class Batcher:
             swaps += P.channel_swaps(phys, maps.shape[1])
             maps = np.concatenate([maps, np.stack([P.phys_maps(m, phys) for m in split.mask])], axis=1)
         self.maps = torch.as_tensor(maps, dtype=torch.float32, device=device)
-        self.cavity = None
+        self.cavity = self.cavity_flip = None
         if cavity or port_cavity:
             from surrogate import physics as P
             curves = [P.cavity_features(split.mask, split.f, *c) for c in cavity or ()]
@@ -144,7 +146,14 @@ class Batcher:
                 curves.append(P.port_features(split.mask, split.f, port_cavity))
             if port_poles:
                 curves.append(P.port_poles(split.mask, split.f, port_cavity, port_poles))
+            if port_modes:
+                curves.append(P.port_mode_table(split.mask, split.f, port_cavity))
             self.cavity = torch.as_tensor(np.concatenate(curves, axis=1), device=device)
+            if port_modes:
+                order = np.arange(self.cavity.shape[1])
+                n = curves[-1].shape[1]
+                order[-n:] = order[-n:].reshape(-1, 3)[:, [0, 2, 1]].ravel()
+                self.cavity_flip = torch.as_tensor(order, device=device)
         self.xflip_order = list(range(maps.shape[1]))
         for a, b in swaps:
             self.xflip_order[a], self.xflip_order[b] = b, a
@@ -156,13 +165,16 @@ class Batcher:
     def __len__(self):
         return len(self.y)
 
-    def inputs(self, maps: torch.Tensor, idx: torch.Tensor) -> torch.Tensor:
+    def inputs(self, maps: torch.Tensor, idx: torch.Tensor, xflip: torch.Tensor | None = None) -> torch.Tensor:
         parts = [maps, self.fixed.expand(len(maps), -1, -1, -1)]
         if self.conn is not None:
             parts.append(self.conn[idx][:, :, None, None].expand(-1, -1, N, N))
         if self.cavity is not None:
             packed = torch.zeros(len(maps), N * N, device=maps.device)
-            packed[:, :self.cavity.shape[1]] = self.cavity[idx]
+            given = self.cavity[idx]
+            if self.cavity_flip is not None and xflip is not None:
+                given = torch.where(xflip[:, None], given[:, self.cavity_flip], given)
+            packed[:, :self.cavity.shape[1]] = given
             parts.append(packed.view(-1, 1, N, N))
         return torch.cat(parts, dim=1)
 
@@ -172,15 +184,15 @@ class Batcher:
         for i in range(0, n, batch_size):
             idx = order[i:i + batch_size].to(self.device)
             m, y = self.maps[idx], self.y[idx]
-            w11 = torch.ones(len(idx), device=self.device)
+            w11, xflip = torch.ones(len(idx), device=self.device), None
             if self.p_yflip > 0:
                 flip = torch.rand(len(idx), generator=gen).to(self.device) < self.p_yflip
                 m = torch.where(flip[:, None, None, None], m.flip(2), m)    # rows are y
             if self.p_xflip > 0:
-                flip = torch.rand(len(idx), generator=gen).to(self.device) < self.p_xflip
+                flip = xflip = torch.rand(len(idx), generator=gen).to(self.device) < self.p_xflip
                 m = torch.where(flip[:, None, None, None], m.flip(3)[:, self.xflip_order], m)   # columns are x
                 w11 = torch.where(flip, torch.zeros_like(w11), w11)        # S11 is now S22: unknown
-            yield self.inputs(m, idx), y, w11
+            yield self.inputs(m, idx, xflip), y, w11
 
 
 # ---- option D: the cut list as a set of tokens ----
